@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "शिक्षक पारस्परिक सरुवा सहजीकरण",
+  "short_name": "शिक्षक सरुवा",
+  "description": "नेपालका ७ प्रदेश, ७७ जिल्ला र ७५३ स्थानीय तहबीच शिक्षक पारस्परिक सरुवा सहजीकरण मोबाइल एप।",
+  "theme_color": "#172554",
+  "background_color": "#172554",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "start_url": "/",
+  "scope": "/",
+  "lang": "ne",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

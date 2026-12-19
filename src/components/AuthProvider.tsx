@@ -1,0 +1,89 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import { ADMIN_EMAILS, auth, googleProvider, testConnection } from '../lib/firebase';
+
+interface AuthContextValue {
+  user: User | null;
+  authReady: boolean;
+  isAdmin: boolean;
+  signingIn: boolean;
+  signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  signOutUser: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+
+  useEffect(() => {
+    void testConnection();
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    setSigningIn(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      return { ok: true };
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.includes('popup-closed-by-user')
+          ? 'लगइन विन्डो बन्द गरियो।'
+          : 'Google लगइन गर्न सकिएन। कृपया पुनः प्रयास गर्नुहोस्।';
+      return { ok: false, error: msg };
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    await signOut(auth);
+  }, []);
+
+  const isAdmin = useMemo(() => {
+    if (!user || !user.emailVerified || !user.email) return false;
+    return ADMIN_EMAILS.includes(user.email.toLowerCase());
+  }, [user]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      authReady,
+      isAdmin,
+      signingIn,
+      signInWithGoogle,
+      signOutUser,
+    }),
+    [user, authReady, isAdmin, signingIn, signInWithGoogle, signOutUser]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside AuthProvider');
+  }
+  return ctx;
+}

@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user preferences and saved match identifiers for a signed-in teacher.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 120 },
+        "savedIds": { "type": "array", "description": "Up to 100 saved listing IDs" },
+        "checkedDocs": { "type": "array", "description": "Up to 50 checked document checklist IDs" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "savedIds", "checkedDocs", "createdAt", "updatedAt"]
+    },
+    "TransferListing": {
+      "title": "Transfer Listing",
+      "description": "Active or hidden mutual transfer application matching profile (no phone or email PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "level": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "appointmentType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "appointmentDate": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "string", "maxLength": 60 },
+        "transferType": { "type": "string", "enum": ["अन्तर-पालिका", "अन्तर-जिल्ला"] },
+        "currentProvince": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "currentDistrict": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "currentPalika": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "currentWard": { "type": "string", "maxLength": 10 },
+        "school": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "desiredLocations": { "type": "array", "description": "Up to 5 desired palika entries" },
+        "remarks": { "type": "string", "maxLength": 800 },
+        "isHidden": { "type": "boolean" },
+        "createdAtLabel": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "level",
+        "subject",
+        "appointmentType",
+        "transferType",
+        "currentProvince",
+        "currentDistrict",
+        "currentPalika",
+        "school",
+        "desiredLocations",
+        "remarks",
+        "isHidden",
+        "createdAtLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransferContact": {
+      "title": "Transfer Contact PII",
+      "description": "Private contact information strictly isolated to the listing owner and admins.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "listingId", "phone", "createdAt", "updatedAt"]
+    },
+    "ContactRequest": {
+      "title": "Contact Request",
+      "description": "Private contact exchange request between two matched teachers.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderListingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientListingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderPhone": { "type": "string", "maxLength": 20 },
+        "recipientPhone": { "type": "string", "maxLength": 20 },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId",
+        "recipientId",
+        "senderListingId",
+        "recipientListingId",
+        "senderName",
+        "note",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaruwaNotice": {
+      "title": "Saruwa Notice",
+      "description": "Public transfer notice or update shared by teachers or admins.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 120 },
+        "sourceType": { "type": "string", "maxLength": 40 },
+        "postedByName": { "type": "string", "maxLength": 100 },
+        "imageUrl": { "type": "string", "maxLength": 500000 },
+        "externalUrl": { "type": "string", "maxLength": 1000 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "publishedAt": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "reportCount": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "sourceType",
+        "description",
+        "publishedAt",
+        "reportCount",
+        "isPublic",
+        "createdAt"
+      ]
+    },
+    "SupportRequest": {
+      "title": "Support Request",
+      "description": "Private help/support ticket submitted by a teacher for the admin dashboard.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderEmail": { "type": "string", "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "adminNote": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "senderName",
+        "subject",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Lookup document marking an authorized administrator UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user private saved IDs and document checklist progress."
+    },
+    "/transfer_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/TransferListing" },
+      "description": "Teacher transfer matching records without private phone/email PII."
+    },
+    "/transfer_contacts/{listingId}": {
+      "schema": { "$ref": "#/entities/TransferContact" },
+      "description": "Isolated private phone and email PII for each transfer listing."
+    },
+    "/contact_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ContactRequest" },
+      "description": "Private mutual-match contact exchange requests between two teachers."
+    },
+    "/saruwa_notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/SaruwaNotice" },
+      "description": "Publicly readable Saruwa transfer notices shared by teachers and admins."
+    },
+    "/support_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/SupportRequest" },
+      "description": "Private teacher support requests managed inside the Admin Dashboard."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin registry used for RBAC verification."
+    }
+  }
+}

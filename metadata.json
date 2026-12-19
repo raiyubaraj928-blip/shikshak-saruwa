@@ -1,0 +1,6 @@
+{
+  "name": "शिक्षक पारस्परिक सरुवा पोर्टल | Nepal Teacher Mutual Transfer Portal",
+  "description": "Nepal Teacher Mutual Transfer Portal with all 7 provinces, 77 districts, and 753 local levels (palikas), supporting intra-district and inter-district mutual transfer matching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

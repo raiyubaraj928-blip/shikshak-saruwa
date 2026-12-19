@@ -1,0 +1,289 @@
+import {
+  ArrowRight,
+  Bookmark,
+  CheckCircle2,
+  EyeOff,
+  FileText,
+  Info,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Trash2,
+} from 'lucide-react';
+import { formatWardLabel, toNepaliDigits } from '../data/nepalAdminData';
+import type { TransferListing } from '../types';
+import { buildWhatsAppUrl } from '../utils/privacy';
+import { MatchedToggleSwitch } from './MatchedToggleSwitch';
+
+interface ListingCardProps {
+  listing: TransferListing;
+  isSaved: boolean;
+  mutualPartnerCount: number;
+  matchKind: 'exact' | 'partial' | 'none';
+  partialReason?: string;
+  hasRequestedContact?: boolean;
+  showFullContact?: boolean;
+  onViewDetails: (listing: TransferListing) => void;
+  onToggleSave: (id: string) => void;
+  onToggleHidden?: (id: string) => void;
+  onEdit?: (listing: TransferListing) => void;
+  onOpenDocuments?: (listing: TransferListing) => void;
+  onRequestDelete: (listing: TransferListing) => void;
+}
+
+export function ListingCard({
+  listing,
+  isSaved,
+  mutualPartnerCount,
+  matchKind,
+  partialReason,
+  hasRequestedContact = false,
+  showFullContact = false,
+  onViewDetails,
+  onToggleSave,
+  onToggleHidden,
+  onEdit,
+  onOpenDocuments,
+  onRequestDelete,
+}: ListingCardProps) {
+  const borderClass = listing.isHidden
+    ? 'border-slate-300 bg-slate-50/90 opacity-90'
+    : matchKind === 'exact'
+    ? 'border-emerald-500 bg-emerald-50/25'
+    : matchKind === 'partial'
+    ? 'border-amber-400 bg-amber-50/25'
+    : 'border-slate-200 bg-white';
+
+  return (
+    <article
+      className={`rounded-xl border ${borderClass} p-5 flex flex-col gap-3.5 transition-shadow hover:shadow-sm`}
+    >
+      {/* Explicit text + icon state ribbon */}
+      {listing.isHidden ? (
+        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-200/90 border border-slate-300 rounded-md px-2.5 py-1.5 self-start">
+          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+          <span>सरुवा मिल्यो · सार्वजनिक लिस्टबाट लुकाइएको</span>
+        </div>
+      ) : matchKind === 'exact' ? (
+        <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-200 rounded-md px-2.5 py-1.5 self-start">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          <span>१००% पारस्परिक म्याच (Exact Palika Match)</span>
+        </div>
+      ) : null}
+
+      {matchKind === 'partial' && partialReason && (
+        <div className="flex items-start gap-1.5 text-xs font-semibold text-amber-900 bg-amber-100/80 border border-amber-200 rounded-md px-2.5 py-1.5 self-start">
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>आंशिक म्याच · {partialReason}</span>
+        </div>
+      )}
+
+      {/* Teacher Name + Save Action */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-bold text-slate-900 leading-snug">
+            {listing.name}
+            {listing.isMine && (
+              <span className="ml-2 text-xs font-semibold text-[#c8102e]">
+                (तपाईंको पोस्ट)
+              </span>
+            )}
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5 truncate">
+            {listing.school} · {listing.createdAt}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onToggleSave(listing.id)}
+          aria-pressed={isSaved}
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            isSaved
+              ? 'bg-amber-50 border-amber-300 text-amber-800'
+              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Bookmark className="w-3.5 h-3.5" fill={isSaved ? 'currentColor' : 'none'} />
+          <span>{isSaved ? 'सुरक्षित' : 'सेभ'}</span>
+        </button>
+      </div>
+
+      {/* Unboxed typographic metadata (zero-pill rule) */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-700">
+        <span className="text-[#1e3a8a] font-semibold">{listing.level}</span>
+        <span aria-hidden="true" className="text-slate-300">·</span>
+        <span className="text-[#c8102e] font-semibold">{listing.subject}</span>
+        <span aria-hidden="true" className="text-slate-300">·</span>
+        <span>{listing.appointmentType}</span>
+        {listing.grade && (
+          <>
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span className="font-semibold text-slate-800">
+              {listing.grade === 'लागू नहुने / अन्य' ? listing.grade : `${listing.grade} श्रेणी`}
+            </span>
+          </>
+        )}
+        <span aria-hidden="true" className="text-slate-300">·</span>
+        <span className="text-slate-500">{listing.transferType}</span>
+        {listing.appointmentDate && (
+          <>
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span className="text-slate-600 tabular-nums">
+              नियुक्ति: {listing.appointmentDate}
+            </span>
+          </>
+        )}
+      </div>
+
+      {/* Hairline-divided Current -> Desired route summary */}
+      <div className="border-t border-b border-slate-100 py-3 space-y-2.5">
+        <div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            हाल कार्यरत स्थान
+          </div>
+          <div className="text-sm font-bold text-[#172554]">
+            {listing.currentPalika}
+            {listing.currentWard ? `, ${formatWardLabel(listing.currentWard)}` : ''}
+          </div>
+          <div className="text-xs text-slate-500">
+            {listing.currentDistrict}, {listing.currentProvince}
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-dashed border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 mb-1 flex items-center gap-1">
+            <ArrowRight className="w-3 h-3 text-[#c8102e]" />
+            <span>सरुवा हुन चाहेको पालिका प्राथमिकता</span>
+          </div>
+          <ul className="space-y-1">
+            {listing.desiredLocations.map((loc, idx) => (
+              <li
+                key={`${loc.district}-${loc.palika}-${loc.ward ?? ''}-${idx}`}
+                className="text-xs text-slate-800 flex items-baseline gap-1.5"
+              >
+                <span className="font-bold text-[#c8102e] tabular-nums shrink-0">
+                  {toNepaliDigits(idx + 1)}.
+                </span>
+                <span>
+                  <strong className="font-semibold text-slate-900">
+                    {loc.palika}
+                    {loc.ward ? `, ${formatWardLabel(loc.ward)}` : ''}
+                  </strong>
+                  <span className="text-slate-500">
+                    , {loc.district} ({loc.province.replace(' प्रदेश', '')})
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {listing.remarks && (
+        <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+          {listing.remarks}
+        </p>
+      )}
+
+      {listing.isMine && onToggleHidden && (
+        <div className="pt-1">
+          <MatchedToggleSwitch
+            id={`card-hide-toggle-${listing.id}`}
+            checked={Boolean(listing.isHidden)}
+            onChange={() => onToggleHidden(listing.id)}
+          />
+        </div>
+      )}
+
+      {/* Full contact & document strip unlocked strictly on 100% mutual match */}
+      {showFullContact && !listing.isMine && (
+        <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-emerald-900">
+              सम्पर्क नम्बर (१००% म्याच अनलक)
+            </span>
+            <a
+              href={`tel:${listing.phone.replace(/[^\d+]/g, '')}`}
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-[#172554] hover:text-[#1e3a8a] tabular-nums"
+            >
+              <Phone className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              {listing.phone}
+            </a>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={buildWhatsAppUrl(
+                listing.phone,
+                `नमस्कार ${listing.name} ज्यू, शिक्षक पारस्परिक सरुवा सहजीकरणमा हामीबीच १००% पारस्परिक म्याच भेटिएको छ। सरुवा प्रक्रियाका लागि कुराकानी गर्न चाहन्छु।`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 bg-[#15803d] hover:bg-[#166534] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              WhatsApp
+            </a>
+            {onOpenDocuments && (
+              <button
+                type="button"
+                onClick={() => onOpenDocuments(listing)}
+                className="inline-flex items-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                अनुसूची–१७ / सहमति पत्र
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Footer Actions */}
+      <div className="mt-auto pt-1 flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onViewDetails(listing)}
+          className="inline-flex items-center justify-center bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          {showFullContact ? 'पूर्ण विवरण हेर्नुहोस्' : 'विवरण हेर्नुहोस्'}
+        </button>
+
+        {listing.isMine ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(listing)}
+                className="inline-flex items-center gap-1 bg-white hover:bg-blue-50 text-[#1e3a8a] border border-blue-200 text-xs font-semibold px-3 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                विवरण सच्याउनुहोस्
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onRequestDelete(listing)}
+              className="inline-flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              आवेदन हटाउनुहोस्
+            </button>
+          </div>
+        ) : hasRequestedContact ? (
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 whitespace-nowrap">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            अनुरोध पठाइयो
+          </span>
+        ) : mutualPartnerCount > 0 ? (
+          <span className="text-xs text-emerald-800 font-semibold tabular-nums whitespace-nowrap">
+            १००% मिल्ने जोडी: {toNepaliDigits(mutualPartnerCount)}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-500 whitespace-nowrap">
+            म्याच प्रतीक्षारत
+          </span>
+        )}
+      </div>
+    </article>
+  );
+}

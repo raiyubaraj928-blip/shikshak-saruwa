@@ -1,0 +1,388 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'ryubaraj200@gmail.com' ||
+        request.auth.token.email == 'raiyubaraj928@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isSafeUrlOrEmpty(url, maxLen) {
+      return url is string && url.size() <= maxLen && (
+        url.size() == 0 ||
+        url.matches('^https://.*') ||
+        url.matches('^http://.*')
+      );
+    }
+
+    function isSafeImageOrEmpty(url, maxLen) {
+      return url is string && url.size() <= maxLen && (
+        url.size() == 0 ||
+        url.matches('^https://.*') ||
+        url.matches('^http://.*') ||
+        url.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$')
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (NO existing()/diff() inside helpers!)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['displayName', 'savedIds', 'checkedDocs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'savedIds', 'checkedDocs', 'createdAt', 'updatedAt'])
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.savedIds is list && data.savedIds.size() <= 100
+        && (data.savedIds.size() == 0 || data.savedIds[0] is string)
+        && data.checkedDocs is list && data.checkedDocs.size() <= 50
+        && (data.checkedDocs.size() == 0 || data.checkedDocs[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransferListing(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'level', 'subject', 'appointmentType',
+          'transferType', 'currentProvince', 'currentDistrict', 'currentPalika',
+          'school', 'desiredLocations', 'remarks', 'isHidden',
+          'createdAtLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'level', 'subject', 'appointmentType',
+          'appointmentDate', 'grade', 'transferType', 'currentProvince',
+          'currentDistrict', 'currentPalika', 'currentWard', 'school',
+          'desiredLocations', 'remarks', 'isHidden', 'createdAtLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.level is string && data.level.size() >= 1 && data.level.size() <= 80
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80
+        && data.appointmentType is string && data.appointmentType.size() >= 1 && data.appointmentType.size() <= 80
+        && isOptionalString(data, 'appointmentDate', 40)
+        && isOptionalString(data, 'grade', 60)
+        && data.transferType in ['अन्तर-पालिका', 'अन्तर-जिल्ला']
+        && data.currentProvince is string && data.currentProvince.size() >= 1 && data.currentProvince.size() <= 80
+        && data.currentDistrict is string && data.currentDistrict.size() >= 1 && data.currentDistrict.size() <= 80
+        && data.currentPalika is string && data.currentPalika.size() >= 1 && data.currentPalika.size() <= 120
+        && isOptionalString(data, 'currentWard', 10)
+        && data.school is string && data.school.size() >= 1 && data.school.size() <= 180
+        && data.desiredLocations is list && data.desiredLocations.size() >= 1 && data.desiredLocations.size() <= 5
+        && data.desiredLocations[0] is map
+        && data.desiredLocations[0].keys().hasAll(['province', 'district', 'palika'])
+        && data.desiredLocations[0].province is string && data.desiredLocations[0].province.size() <= 80
+        && data.desiredLocations[0].district is string && data.desiredLocations[0].district.size() <= 80
+        && data.desiredLocations[0].palika is string && data.desiredLocations[0].palika.size() <= 120
+        && data.remarks is string && data.remarks.size() <= 800
+        && data.isHidden is bool
+        && data.createdAtLabel is string && data.createdAtLabel.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransferContact(data) {
+      return data.keys().hasAll(['ownerId', 'listingId', 'phone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'listingId', 'phone', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidId(data.listingId)
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
+        && isOptionalString(data, 'email', 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactRequest(data) {
+      return data.keys().hasAll([
+          'senderId', 'recipientId', 'senderListingId', 'recipientListingId',
+          'senderName', 'note', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'senderId', 'recipientId', 'senderListingId', 'recipientListingId',
+          'senderName', 'senderPhone', 'recipientPhone', 'note', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.senderId)
+        && isValidId(data.recipientId)
+        && data.senderId != data.recipientId
+        && isValidId(data.senderListingId)
+        && isValidId(data.recipientListingId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && isOptionalString(data, 'senderPhone', 20)
+        && isOptionalString(data, 'recipientPhone', 20)
+        && data.note is string && data.note.size() <= 500
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaruwaNotice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'sourceType', 'description',
+          'publishedAt', 'reportCount', 'isPublic', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'location', 'sourceType', 'postedByName',
+          'imageUrl', 'externalUrl', 'description', 'publishedAt',
+          'reportCount', 'isPublic', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isOptionalString(data, 'location', 120)
+        && data.sourceType is string && data.sourceType.size() >= 1 && data.sourceType.size() <= 40
+        && isOptionalString(data, 'postedByName', 100)
+        && (!('imageUrl' in data) || isSafeImageOrEmpty(data.imageUrl, 500000))
+        && (!('externalUrl' in data) || isSafeUrlOrEmpty(data.externalUrl, 1000))
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1200
+        && data.publishedAt is string && data.publishedAt.size() >= 4 && data.publishedAt.size() <= 40
+        && data.reportCount is number && data.reportCount >= 0 && data.reportCount <= 100000
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportRequest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'senderName', 'subject', 'message',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'senderName', 'senderEmail', 'subject', 'message',
+          'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && isOptionalString(data, 'senderEmail', 160)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1200
+        && data.status in ['open', 'resolved']
+        && isOptionalString(data, 'adminNote', 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins/{userId} — Read-only RBAC registry (clients cannot self-assign)
+    // -------------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} — Private saved IDs & document checklist preferences
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'savedIds', 'checkedDocs', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /transfer_listings/{listingId} — Non-PII matching profile records
+    // -------------------------------------------------------------------------
+    match /transfer_listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId)
+        && (isAdmin() || existing().ownerId == request.auth.uid || existing().isHidden == false);
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid || resource.data.isHidden == false);
+      allow create: if isVerified() && isValidId(listingId)
+        && isValidTransferListing(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(listingId)
+        && isValidTransferListing(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'level', 'subject', 'appointmentType', 'appointmentDate',
+              'grade', 'transferType', 'currentProvince', 'currentDistrict',
+              'currentPalika', 'currentWard', 'school', 'desiredLocations',
+              'remarks', 'isHidden', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(listingId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // /transfer_contacts/{listingId} — Strictly isolated phone & email PII
+    // -------------------------------------------------------------------------
+    match /transfer_contacts/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(listingId)
+        && isValidTransferContact(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().listingId == listingId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/transfer_listings/$(listingId));
+      allow update: if isVerified() && isValidId(listingId)
+        && isValidTransferContact(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().listingId == existing().listingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'email', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(listingId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // /contact_requests/{requestId} — Private mutual-match contact exchange
+    // -------------------------------------------------------------------------
+    match /contact_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId)
+        && (isAdmin() || existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid);
+      allow create: if isVerified() && isValidId(requestId)
+        && isValidContactRequest(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().status == 'pending'
+        && !('recipientPhone' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/transfer_listings/$(incoming().senderListingId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/transfer_listings/$(incoming().recipientListingId)).data.ownerId == incoming().recipientId;
+      allow update: if isVerified() && isValidId(requestId)
+        && isValidContactRequest(incoming())
+        && incoming().senderId == existing().senderId
+        && incoming().recipientId == existing().recipientId
+        && incoming().senderListingId == existing().senderListingId
+        && incoming().recipientListingId == existing().recipientListingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().recipientId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status in ['accepted', 'declined'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'recipientPhone', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(requestId)
+        && (existing().senderId == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // /saruwa_notices/{noticeId} — Public transfer notice board
+    // -------------------------------------------------------------------------
+    match /saruwa_notices/{noticeId} {
+      allow get: if isValidId(noticeId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isVerified() && isValidId(noticeId)
+        && isValidSaruwaNotice(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().reportCount == 0
+        && incoming().isPublic == true
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(noticeId)
+        && isValidSaruwaNotice(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'location', 'sourceType', 'postedByName',
+              'imageUrl', 'externalUrl', 'description'
+            ])
+          ) ||
+          (
+            incoming().reportCount == existing().reportCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reportCount'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(noticeId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // /support_requests/{requestId} — Private support tickets for Admin Panel
+    // -------------------------------------------------------------------------
+    match /support_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(requestId)
+        && isValidSupportRequest(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'open'
+        && !('adminNote' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(requestId)
+        && isValidSupportRequest(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+  }
+}

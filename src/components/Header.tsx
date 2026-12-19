@@ -1,0 +1,172 @@
+import { ArrowLeftRight, LogIn, LogOut, Plus, ShieldCheck } from 'lucide-react';
+import type { MatchNotification, SaruwaNotice, TransferListing } from '../types';
+import { useAuth } from './AuthProvider';
+import { NotificationBell } from './NotificationBell';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface HeaderProps {
+  notifications: MatchNotification[];
+  listings: TransferListing[];
+  noticeAlerts?: SaruwaNotice[];
+  unreadNoticeIds?: string[];
+  onOpenNotice?: (notice: SaruwaNotice) => void;
+  onOpenPartnerFromNotification: (notification: MatchNotification) => void;
+  onMarkAllNotificationsRead: () => void;
+  onClearNotifications: () => void;
+  onOpenPost: () => void;
+  onOpenGuide: () => void;
+  onOpenDocuments: () => void;
+  onOpenAdmin?: () => void;
+  onJumpToMatcher: () => void;
+  onJumpToDirectory: () => void;
+  onJumpToNotices?: () => void;
+  onSignIn: () => void;
+}
+
+export function Header({
+  notifications,
+  listings,
+  noticeAlerts = [],
+  unreadNoticeIds = [],
+  onOpenNotice,
+  onOpenPartnerFromNotification,
+  onMarkAllNotificationsRead,
+  onClearNotifications,
+  onOpenPost,
+  onOpenGuide,
+  onOpenDocuments,
+  onOpenAdmin,
+  onJumpToMatcher,
+  onJumpToDirectory,
+  onJumpToNotices,
+  onSignIn,
+}: HeaderProps) {
+  const { user, isAdmin, signingIn, signOutUser } = useAuth();
+
+  return (
+    <header className="sticky top-0 z-40 bg-[#172554] text-white border-b-2 border-[#c8102e]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
+        <a
+          href="#top"
+          className="flex items-center gap-2.5 text-white font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-md"
+        >
+          <span
+            aria-hidden="true"
+            className="w-8 h-8 rounded-md bg-[#c8102e] grid place-items-center shrink-0"
+          >
+            <ArrowLeftRight className="w-4 h-4 text-white" strokeWidth={2.4} />
+          </span>
+          <span className="hidden sm:inline">शिक्षक पारस्परिक सरुवा सहजीकरण</span>
+          <span className="sm:hidden">शिक्षक सरुवा</span>
+        </a>
+
+        <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-slate-200">
+          <button
+            type="button"
+            onClick={onJumpToMatcher}
+            className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            म्याच खोज
+          </button>
+          <button
+            type="button"
+            onClick={onJumpToDirectory}
+            className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            मेरा म्याच
+          </button>
+          {onJumpToNotices && (
+            <button
+              type="button"
+              onClick={onJumpToNotices}
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              ताजा सूचना
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenDocuments}
+            className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            अनुसूची–१७ PDF
+          </button>
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            निर्देशिका
+          </button>
+          {isAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              सञ्चालक कक्ष
+            </button>
+          )}
+        </nav>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
+          <NotificationBell
+            notifications={notifications}
+            listings={listings}
+            noticeAlerts={noticeAlerts}
+            unreadNoticeIds={unreadNoticeIds}
+            onOpenNotice={onOpenNotice}
+            onOpenPartner={onOpenPartnerFromNotification}
+            onMarkAllRead={onMarkAllNotificationsRead}
+            onClearAll={onClearNotifications}
+          />
+
+          {isAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="lg:hidden inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-2.5 py-2 rounded-lg whitespace-nowrap cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              कक्ष
+            </button>
+          )}
+
+          {user ? (
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              title={`${user.email ?? user.displayName ?? ''} — लगआउट गर्नुहोस्`}
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-2.5 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">लगआउट</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={onSignIn}
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-60 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>लगइन</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenPost}
+            className="inline-flex items-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-sm font-semibold px-3 sm:px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#172554] focus-visible:ring-white"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.5} />
+            <span className="hidden sm:inline">दर्ता गर्नुहोस्</span>
+            <span className="sm:hidden">दर्ता</span>
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}

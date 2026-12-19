@@ -1,0 +1,179 @@
+import {
+  Calendar,
+  ExternalLink,
+  Flag,
+  MapPin,
+  Megaphone,
+  Plus,
+  User,
+  ZoomIn,
+} from 'lucide-react';
+import type { SaruwaNotice } from '../types';
+import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
+
+interface NoticeBoardProps {
+  notices: SaruwaNotice[];
+  reportedIds?: string[];
+  onOpenShareModal: () => void;
+  onReportNotice: (noticeId: string) => void;
+  onSelectNotice: (notice: SaruwaNotice) => void;
+}
+
+export function NoticeBoard({
+  notices,
+  reportedIds = [],
+  onOpenShareModal,
+  onReportNotice,
+  onSelectNotice,
+}: NoticeBoardProps) {
+  const reportedSet = new Set(reportedIds);
+
+  return (
+    <div className="space-y-5">
+      {/* Clean Header + Share Notice Button */}
+      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="space-y-1">
+          <h2 className="text-lg sm:text-xl font-bold text-[#172554] flex flex-wrap items-center gap-2">
+            <Megaphone className="w-5 h-5 text-[#c8102e] shrink-0" />
+            <span>ताजा सरुवा सूचना तथा समाचार</span>
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600">
+            सरुवा सम्बन्धी ताजा सूचना तथा शिक्षकहरूले सेयर गरेका जानकारीहरू।
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenShareModal}
+          className="inline-flex items-center justify-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start md:self-auto"
+        >
+          <Plus className="w-4 h-4" strokeWidth={2.5} />
+          नयाँ सरुवा सूचना हाल्नुहोस्
+        </button>
+      </div>
+
+      {/* Notices Feed */}
+      {notices.length === 0 ? (
+        <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl px-6 py-10 text-center space-y-2">
+          <p className="text-sm font-bold text-slate-900">
+            हाल कुनै सरुवा सूचना उपलब्ध छैन
+          </p>
+          <p className="text-xs text-slate-600">
+            तपाईंले देख्नुभएको सरुवा सूचना माथिको बटनबाट सेयर गर्न सक्नुहुन्छ।
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {notices.map((notice) => {
+            const safeImage = sanitizeNoticeImageUrl(notice.imageUrl);
+            const safeLink = sanitizeExternalUrl(notice.externalUrl);
+            const isReported = reportedSet.has(notice.id);
+            const isCommunityPost = Boolean(notice.postedByName);
+
+            return (
+              <article
+                key={notice.id}
+                className="bg-slate-50/60 border border-slate-200 rounded-xl overflow-hidden flex flex-col transition-shadow hover:shadow-sm"
+              >
+                {safeImage && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectNotice(notice)}
+                    className="group relative block w-full h-44 bg-slate-200 overflow-hidden cursor-zoom-in"
+                    aria-label={`${notice.title} - फोटो र विवरण हेर्नुहोस्`}
+                  >
+                    <img
+                      src={safeImage}
+                      alt={notice.title}
+                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                    />
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 bg-slate-950/75 text-white text-[11px] font-semibold px-2 py-1 rounded-md">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                      जुम / डाउनलोड
+                    </span>
+                  </button>
+                )}
+
+                <div className="p-4 flex flex-col flex-1 gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {notice.location ? (
+                      <p className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#c8102e] min-w-0">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{notice.location}</span>
+                      </p>
+                    ) : (
+                      <span />
+                    )}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
+                      <Calendar className="w-3 h-3 shrink-0" />
+                      {notice.publishedAt}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectNotice(notice)}
+                    className="text-left text-sm sm:text-[15px] font-bold text-[#172554] hover:text-[#1e3a8a] hover:underline leading-snug cursor-pointer"
+                  >
+                    {notice.title}
+                  </button>
+
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-3 flex-1">
+                    {notice.description}
+                  </p>
+
+                  {isCommunityPost && (
+                    <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-600 pt-1">
+                      <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">सेयर गर्ने: {notice.postedByName}</span>
+                    </p>
+                  )}
+
+                  <div className="pt-2.5 mt-auto border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectNotice(notice)}
+                        className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 text-[#172554] border border-slate-300 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        पूरा पढ्नुहोस्
+                      </button>
+                      {safeLink && (
+                        <a
+                          href={safeLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          स्रोत हेर्नुहोस्
+                        </a>
+                      )}
+                    </div>
+
+                    {isCommunityPost && (
+                      <button
+                        type="button"
+                        disabled={isReported}
+                        onClick={() => onReportNotice(notice.id)}
+                        title="गलत वा भ्रामक सूचना रिपोर्ट गर्नुहोस्"
+                        className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md transition-colors whitespace-nowrap ${
+                          isReported
+                            ? 'text-amber-700 bg-amber-50 cursor-default'
+                            : 'text-slate-500 hover:text-[#b91c1c] hover:bg-red-50 cursor-pointer'
+                        }`}
+                      >
+                        <Flag className="w-3 h-3" />
+                        {isReported ? 'रिपोर्ट गरियो' : 'रिपोर्ट'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
