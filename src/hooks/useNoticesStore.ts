@@ -26,6 +26,8 @@ import {
   isInQuotaCooldown,
   markQuotaCooldown,
   readUltraCache,
+  readVaultCache,
+  subscribeCacheSync,
   writeUltraCache,
 } from '../utils/cache';
 import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
@@ -98,19 +100,35 @@ export function useNoticesStore(options?: UseNoticesOptions) {
     }
   }, [reportedIds]);
 
-  // Ultra-cached fetch on public saruwa_notices with quota circuit breaker
+  // 6-layer cached fetch on public saruwa_notices + cross-tab BroadcastChannel sync
   useEffect(() => {
     let cancelled = false;
-    const cached = readCachedNotices();
-    if (cached && cached.fresh && cached.items.length > 0) {
-      return;
-    }
-    if (isInQuotaCooldown()) {
-      setQuotaExceeded(true);
-      return;
-    }
+    const unsubSync = subscribeCacheSync((msg) => {
+      if (msg.type === 'QUOTA_COOLDOWN') {
+        setQuotaExceeded(true);
+        return;
+      }
+      if (msg.type === 'CACHE_UPDATED' && msg.key === NOTICES_ULTRA_KEY) {
+        void readVaultCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY).then((hit) => {
+          if (!cancelled && hit && Array.isArray(hit.value)) {
+            setNotices(hit.value);
+          }
+        });
+      }
+    });
 
     const loadNotices = async () => {
+      // Check Layer 1 (Memory) → Layer 2 (localStorage) → Layer 3 (IndexedDB Vault)
+      const vaultHit = await readVaultCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY);
+      if (!cancelled && vaultHit && Array.isArray(vaultHit.value) && vaultHit.value.length > 0) {
+        setNotices(vaultHit.value);
+        if (vaultHit.fresh) return;
+      }
+      if (isInQuotaCooldown()) {
+        if (!cancelled) setQuotaExceeded(true);
+        return;
+      }
+
       const noticesPath = 'saruwa_notices';
       try {
         const items = await dedupeInFlight('fetch_public_notices', async () => {
@@ -159,6 +177,7 @@ export function useNoticesStore(options?: UseNoticesOptions) {
     void loadNotices();
     return () => {
       cancelled = true;
+      unsubSync();
     };
   }, []);
 

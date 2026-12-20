@@ -36,6 +36,8 @@ import {
   isInQuotaCooldown,
   markQuotaCooldown,
   readUltraCache,
+  readVaultCache,
+  subscribeCacheSync,
   writeUltraCache,
 } from '../utils/cache';
 
@@ -159,8 +161,9 @@ export function useTransferStore() {
       return;
     }
 
-    const cachedHit = readTransferCache(user.uid);
-    const cached = cachedHit?.data ?? null;
+    const vaultHit = await readVaultCache<CachedTransferData>(`transfer_${user.uid}`);
+    const cachedHit = vaultHit && Array.isArray(vaultHit.value?.listings) ? vaultHit : readTransferCache(user.uid) ? { value: readTransferCache(user.uid)!.data, fresh: readTransferCache(user.uid)!.fresh } : null;
+    const cached = cachedHit?.value ?? null;
     if (cached) {
       setListings(cached.listings);
       setSavedIds(cached.savedIds);
@@ -405,6 +408,28 @@ export function useTransferStore() {
     if (!authReady) return;
     void reloadData();
   }, [authReady, reloadData]);
+
+  useEffect(() => {
+    if (!user) return;
+    const key = `transfer_${user.uid}`;
+    return subscribeCacheSync((msg) => {
+      if (msg.type === 'QUOTA_COOLDOWN') {
+        setQuotaExceeded(true);
+        return;
+      }
+      if (msg.type === 'CACHE_UPDATED' && msg.key === key) {
+        void readVaultCache<CachedTransferData>(key).then((hit) => {
+          if (hit && hit.value && Array.isArray(hit.value.listings)) {
+            setListings(hit.value.listings);
+            setSavedIds(hit.value.savedIds);
+            setContactRequests(hit.value.contactRequests);
+            setIncomingRequests(hit.value.incomingRequests);
+            setBlockedUsers(hit.value.blockedUsers);
+          }
+        });
+      }
+    });
+  }, [user]);
 
   const persistUserPrefs = useCallback(
     async (nextSaved: string[]) => {

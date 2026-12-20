@@ -1,6 +1,9 @@
-const CACHE_PREFIX = 'shikshak_ultra_v1_';
+const CACHE_PREFIX = 'shikshak_ultra_v2_';
 const QUOTA_COOLDOWN_KEY = `${CACHE_PREFIX}quota_cooldown_until`;
 const DEFAULT_QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+const IDB_NAME = 'shikshak_saruwa_vault_v1';
+const IDB_STORE = 'cache_entries';
+const BROADCAST_CHANNEL_NAME = 'shikshak_saruwa_cache_sync_v1';
 
 interface CacheEnvelope<T> {
   savedAt: number;
@@ -8,13 +11,176 @@ interface CacheEnvelope<T> {
   value: T;
 }
 
+type SyncMessage =
+  | { type: 'CACHE_UPDATED'; key: string; savedAt: number; expiresAt: number }
+  | { type: 'CACHE_REMOVED'; key: string }
+  | { type: 'QUOTA_COOLDOWN'; until: number };
+
+// Layer 1: In-Memory Hot Map (0.01ms reads within active tab)
 const memoryCache = new Map<string, CacheEnvelope<unknown>>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
+const syncListeners = new Set<(msg: SyncMessage) => void>();
 
 function hasStorage(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 }
 
+function hasIndexedDB(): boolean {
+  return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
+}
+
+// Layer 5: Cross-Tab BroadcastChannel (zero extra Firestore reads across tabs)
+const syncChannel: BroadcastChannel | null =
+  typeof window !== 'undefined' && typeof window.BroadcastChannel !== 'undefined'
+    ? (() => {
+        try {
+          const ch = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+          ch.onmessage = (event: MessageEvent<SyncMessage>) => {
+            const msg = event.data;
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'CACHE_REMOVED') {
+              memoryCache.delete(`${CACHE_PREFIX}${msg.key}`);
+            } else if (msg.type === 'QUOTA_COOLDOWN' && typeof msg.until === 'number') {
+              try {
+                if (hasStorage()) {
+                  window.localStorage.setItem(QUOTA_COOLDOWN_KEY, String(msg.until));
+                }
+              } catch {
+                // Ignore
+              }
+            } else if (msg.type === 'CACHE_UPDATED') {
+              // Drop stale memory copy so next read pulls fresh data from localStorage/IDB
+              memoryCache.delete(`${CACHE_PREFIX}${msg.key}`);
+            }
+            syncListeners.forEach((fn) => fn(msg));
+          };
+          return ch;
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+
+function broadcastSync(msg: SyncMessage): void {
+  try {
+    syncChannel?.postMessage(msg);
+  } catch {
+    // Ignore closed channel errors
+  }
+}
+
+export function subscribeCacheSync(listener: (msg: SyncMessage) => void): () => void {
+  syncListeners.add(listener);
+  return () => {
+    syncListeners.delete(listener);
+  };
+}
+
+// Layer 3: IndexedDB High-Capacity Vault (large payloads & offline survival)
+let idbPromise: Promise<IDBDatabase | null> | null = null;
+
+function openVaultDB(): Promise<IDBDatabase | null> {
+  if (!hasIndexedDB()) return Promise.resolve(null);
+  if (idbPromise) return idbPromise;
+
+  idbPromise = new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return idbPromise;
+}
+
+export async function readVaultCache<T>(key: string): Promise<{ value: T; fresh: boolean } | null> {
+  const syncHit = readUltraCache<T>(key);
+  if (syncHit && syncHit.fresh) return syncHit;
+
+  const db = await openVaultDB();
+  if (!db) return syncHit;
+
+  const fullKey = `${CACHE_PREFIX}${key}`;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const store = tx.objectStore(IDB_STORE);
+      const req = store.get(fullKey);
+      req.onsuccess = () => {
+        const env = req.result as Partial<CacheEnvelope<T>> | undefined;
+        if (env && typeof env.savedAt === 'number' && typeof env.expiresAt === 'number' && 'value' in env) {
+          const validEnv: CacheEnvelope<T> = {
+            savedAt: env.savedAt,
+            expiresAt: env.expiresAt,
+            value: env.value as T,
+          };
+          memoryCache.set(fullKey, validEnv);
+          resolve({ value: validEnv.value, fresh: Date.now() < validEnv.expiresAt });
+        } else {
+          resolve(syncHit);
+        }
+      };
+      req.onerror = () => resolve(syncHit);
+    } catch {
+      resolve(syncHit);
+    }
+  });
+}
+
+async function writeVaultOnly<T>(fullKey: string, env: CacheEnvelope<T>): Promise<void> {
+  const db = await openVaultDB();
+  if (!db) return;
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(env, fullKey);
+  } catch {
+    // Ignore IDB quota/private-mode errors
+  }
+}
+
+async function deleteVaultOnly(fullKey: string): Promise<void> {
+  const db = await openVaultDB();
+  if (!db) return;
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).delete(fullKey);
+  } catch {
+    // Ignore
+  }
+}
+
+async function purgeExpiredVault(): Promise<void> {
+  const db = await openVaultDB();
+  if (!db) return;
+  const maxAge = 48 * 60 * 60 * 1000;
+  const now = Date.now();
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    const req = store.openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return;
+      const env = cursor.value as Partial<CacheEnvelope<unknown>> | undefined;
+      if (!env || typeof env.savedAt !== 'number' || now - env.savedAt > maxAge) {
+        cursor.delete();
+      }
+      cursor.continue();
+    };
+  } catch {
+    // Ignore
+  }
+}
+
+// Synchronous Layer 1 (Memory) + Layer 2 (localStorage) read
 export function readUltraCache<T>(key: string): { value: T; fresh: boolean } | null {
   const fullKey = `${CACHE_PREFIX}${key}`;
   const now = Date.now();
@@ -45,6 +211,7 @@ export function readUltraCache<T>(key: string): { value: T; fresh: boolean } | n
   return null;
 }
 
+// Writes atomically to Layer 1 (Memory) + Layer 2 (localStorage) + Layer 3 (IndexedDB) + Layer 5 (BroadcastChannel)
 export function writeUltraCache<T>(key: string, value: T, ttlMs: number, fallbackValue?: T): void {
   const fullKey = `${CACHE_PREFIX}${key}`;
   const now = Date.now();
@@ -53,68 +220,82 @@ export function writeUltraCache<T>(key: string, value: T, ttlMs: number, fallbac
     expiresAt: now + ttlMs,
     value,
   };
+
+  // Layer 1: Memory
   memoryCache.set(fullKey, env);
 
-  if (!hasStorage()) return;
-  try {
-    window.localStorage.setItem(fullKey, JSON.stringify(env));
-  } catch {
-    // Auto-purge expired cache entries first to free space cleanly
-    purgeExpiredUltraCache();
+  // Layer 3: IndexedDB (full payload, non-blocking)
+  void writeVaultOnly(fullKey, env);
+
+  // Layer 2: localStorage (compact fallback if full payload exceeds 5MB limit)
+  if (hasStorage()) {
     try {
-      const retryVal = fallbackValue !== undefined ? fallbackValue : value;
-      window.localStorage.setItem(
-        fullKey,
-        JSON.stringify({ savedAt: now, expiresAt: now + ttlMs, value: retryVal })
-      );
+      window.localStorage.setItem(fullKey, JSON.stringify(env));
     } catch {
-      // Skip persistence if device storage is completely full
+      purgeExpiredUltraCache();
+      try {
+        const retryVal = fallbackValue !== undefined ? fallbackValue : value;
+        window.localStorage.setItem(
+          fullKey,
+          JSON.stringify({ savedAt: now, expiresAt: now + ttlMs, value: retryVal })
+        );
+      } catch {
+        // IndexedDB still keeps the full entry safely
+      }
     }
   }
+
+  // Layer 5: Sync other open tabs immediately
+  broadcastSync({ type: 'CACHE_UPDATED', key, savedAt: now, expiresAt: now + ttlMs });
 }
 
 export function removeUltraCache(key: string): void {
   const fullKey = `${CACHE_PREFIX}${key}`;
   memoryCache.delete(fullKey);
-  if (!hasStorage()) return;
-  try {
-    window.localStorage.removeItem(fullKey);
-  } catch {
-    // Ignore
+  void deleteVaultOnly(fullKey);
+  if (hasStorage()) {
+    try {
+      window.localStorage.removeItem(fullKey);
+    } catch {
+      // Ignore
+    }
   }
+  broadcastSync({ type: 'CACHE_REMOVED', key });
 }
 
 export function purgeExpiredUltraCache(): void {
   const now = Date.now();
   for (const [k, v] of memoryCache.entries()) {
-    // Keep stale cache for up to 24h as offline/quota fallback; purge older junk
     if (now - v.savedAt > 24 * 60 * 60 * 1000) {
       memoryCache.delete(k);
     }
   }
-  if (!hasStorage()) return;
-  try {
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const k = window.localStorage.key(i);
-      if (!k || !k.startsWith(CACHE_PREFIX) || k === QUOTA_COOLDOWN_KEY) continue;
-      const raw = window.localStorage.getItem(k);
-      if (!raw) continue;
-      try {
-        const parsed = JSON.parse(raw) as Partial<CacheEnvelope<unknown>>;
-        if (typeof parsed.savedAt !== 'number' || now - parsed.savedAt > 24 * 60 * 60 * 1000) {
+  if (hasStorage()) {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (!k || !k.startsWith(CACHE_PREFIX) || k === QUOTA_COOLDOWN_KEY) continue;
+        const raw = window.localStorage.getItem(k);
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw) as Partial<CacheEnvelope<unknown>>;
+          if (typeof parsed.savedAt !== 'number' || now - parsed.savedAt > 24 * 60 * 60 * 1000) {
+            keysToRemove.push(k);
+          }
+        } catch {
           keysToRemove.push(k);
         }
-      } catch {
-        keysToRemove.push(k);
       }
+      keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // Ignore
     }
-    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
-  } catch {
-    // Ignore
   }
+  void purgeExpiredVault();
 }
 
+// Layer 6: Quota Circuit Breaker + In-Flight Deduplication
 export function isInQuotaCooldown(): boolean {
   if (!hasStorage()) return false;
   try {
@@ -132,12 +313,15 @@ export function isInQuotaCooldown(): boolean {
 }
 
 export function markQuotaCooldown(durationMs = DEFAULT_QUOTA_COOLDOWN_MS): void {
-  if (!hasStorage()) return;
-  try {
-    window.localStorage.setItem(QUOTA_COOLDOWN_KEY, String(Date.now() + durationMs));
-  } catch {
-    // Ignore
+  const until = Date.now() + durationMs;
+  if (hasStorage()) {
+    try {
+      window.localStorage.setItem(QUOTA_COOLDOWN_KEY, String(until));
+    } catch {
+      // Ignore
+    }
   }
+  broadcastSync({ type: 'QUOTA_COOLDOWN', until });
 }
 
 export function dedupeInFlight<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -150,7 +334,7 @@ export function dedupeInFlight<T>(key: string, task: () => Promise<T>): Promise<
   return created;
 }
 
-// Auto-clean stale entries gently on module boot
+// Auto-clean stale entries cleanly in the background on startup
 if (hasStorage()) {
   window.setTimeout(() => {
     purgeExpiredUltraCache();

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'shikshak-saruwa-v4';
-const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v2';
+const CACHE_NAME = 'shikshak-saruwa-v5';
+const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v3';
 const MAX_DYNAMIC_ENTRIES = 60;
 const CORE_ASSETS = [
   '/',
