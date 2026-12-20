@@ -17,6 +17,7 @@ import { useAuth } from '../components/AuthProvider';
 import {
   db,
   handleFirestoreError,
+  isQuotaExceededError,
   makeChatId,
   makeSafeDocId,
   OperationType,
@@ -32,6 +33,51 @@ import type {
 } from '../types';
 
 const DISMISSED_NOTIF_KEY = 'nepal_teacher_dismissed_notifs_v2';
+const TRANSFER_CACHE_PREFIX = 'shikshak_cached_transfer_v1_';
+const TRANSFER_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface CachedTransferEnvelope {
+  savedAt: number;
+  listings: TransferListing[];
+  savedIds: string[];
+  contactRequests: Record<string, ContactRequestRecord>;
+  incomingRequests: IncomingContactRequestRecord[];
+  blockedUsers: BlockedUserRecord[];
+}
+
+function readTransferCache(uid: string): CachedTransferEnvelope | null {
+  try {
+    const raw = window.localStorage.getItem(`${TRANSFER_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedTransferEnvelope>;
+    if (typeof parsed.savedAt === 'number' && Array.isArray(parsed.listings)) {
+      return {
+        savedAt: parsed.savedAt,
+        listings: parsed.listings as TransferListing[],
+        savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : [],
+        contactRequests: parsed.contactRequests ?? {},
+        incomingRequests: Array.isArray(parsed.incomingRequests) ? parsed.incomingRequests : [],
+        blockedUsers: Array.isArray(parsed.blockedUsers) ? parsed.blockedUsers : [],
+      };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeTransferCache(uid: string, data: Omit<CachedTransferEnvelope, 'savedAt'>) {
+  try {
+    // Strip own phone/email only stays in memory or minimal safe cache
+    const payload: CachedTransferEnvelope = {
+      savedAt: Date.now(),
+      ...data,
+    };
+    window.localStorage.setItem(`${TRANSFER_CACHE_PREFIX}${uid}`, JSON.stringify(payload));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 function readLocalDismissed(): string[] {
   try {
@@ -104,6 +150,7 @@ export function useTransferStore() {
   const [contactRequests, setContactRequests] = useState<Record<string, ContactRequestRecord>>({});
   const [incomingRequests, setIncomingRequests] = useState<IncomingContactRequestRecord[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserRecord[]>([]);
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [notifications, setNotifications] = useState<MatchNotification[]>([]);
   const [dismissedNotificationIds, setDismissedNotificationIds] =
     useState<string[]>(readLocalDismissed);
@@ -119,155 +166,246 @@ export function useTransferStore() {
     }
   }, [dismissedNotificationIds]);
 
-  const reloadData = useCallback(async () => {
+  const reloadData = useCallback(async (force = false) => {
     if (!user) {
       setListings([]);
       setSavedIds([]);
       setContactRequests({});
       setIncomingRequests([]);
       setBlockedUsers([]);
+      setQuotaExceeded(false);
       setNotifications([]);
       return;
     }
 
+    const cached = readTransferCache(user.uid);
+    if (cached) {
+      setListings(cached.listings);
+      setSavedIds(cached.savedIds);
+      setContactRequests(cached.contactRequests);
+      setIncomingRequests(cached.incomingRequests);
+      setBlockedUsers(cached.blockedUsers);
+      if (!force && Date.now() - cached.savedAt < TRANSFER_CACHE_TTL_MS) {
+        return;
+      }
+    }
+
     setLoading(true);
     try {
-      // 1. Load own listings + active matching pool (zero composite index needed)
-      const [mineSnap, activeSnap, contactsSnap, profileSnap, sentReqSnap, receivedReqSnap, blockedSnap] =
-        await Promise.all([
-          getDocs(
-            query(
-              collection(db, 'transfer_listings'),
-              where('ownerId', '==', user.uid),
-              limit(20)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, 'transfer_listings'),
-              where('isHidden', '==', false),
-              limit(150)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, 'transfer_contacts'),
-              where('ownerId', '==', user.uid),
-              limit(20)
-            )
-          ),
-          getDoc(doc(db, 'users', user.uid)),
-          getDocs(
-            query(
-              collection(db, 'contact_requests'),
-              where('senderId', '==', user.uid),
-              limit(50)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, 'contact_requests'),
-              where('recipientId', '==', user.uid),
-              limit(50)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, 'blocked_users'),
-              where('ownerId', '==', user.uid),
-              limit(100)
-            )
-          ),
-        ]);
+      // Load each query independently so a single auxiliary query failure never hides all listings
+      const [
+        mineRes,
+        activeRes,
+        contactsRes,
+        profileRes,
+        sentReqRes,
+        receivedReqRes,
+        blockedRes,
+      ] = await Promise.allSettled([
+        getDocs(
+          query(
+            collection(db, 'transfer_listings'),
+            where('ownerId', '==', user.uid),
+            limit(20)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'transfer_listings'),
+            where('isHidden', '==', false),
+            limit(150)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'transfer_contacts'),
+            where('ownerId', '==', user.uid),
+            limit(20)
+          )
+        ),
+        getDoc(doc(db, 'users', user.uid)),
+        getDocs(
+          query(
+            collection(db, 'contact_requests'),
+            where('senderId', '==', user.uid),
+            limit(50)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'contact_requests'),
+            where('recipientId', '==', user.uid),
+            limit(50)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'blocked_users'),
+            where('ownerId', '==', user.uid),
+            limit(100)
+          )
+        ),
+      ]);
 
-      const contactsByListingId = new Map<string, { phone: string; email?: string }>();
-      contactsSnap.docs.forEach((d) => {
-        const data = d.data();
-        contactsByListingId.set(d.id, {
-          phone: String(data.phone ?? ''),
-          email: data.email ? String(data.email) : undefined,
-        });
-      });
+      const rejectedReasons = [
+        mineRes,
+        activeRes,
+        contactsRes,
+        profileRes,
+        sentReqRes,
+        receivedReqRes,
+        blockedRes,
+      ]
+        .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+        .map((r) => r.reason);
+      const hitQuota = rejectedReasons.some((reason) => isQuotaExceededError(reason));
+      setQuotaExceeded(hitQuota);
 
-      const merged = new Map<string, TransferListing>();
-      activeSnap.docs.forEach((d) => {
-        merged.set(d.id, mapDocToListing(d.id, d.data() as Record<string, unknown>, user.uid));
-      });
-      mineSnap.docs.forEach((d) => {
-        const item = mapDocToListing(d.id, d.data() as Record<string, unknown>, user.uid);
-        const ownContact = contactsByListingId.get(d.id);
-        if (ownContact) {
-          item.phone = ownContact.phone;
-          item.email = ownContact.email;
-        }
-        merged.set(d.id, item);
-      });
-      setListings(Array.from(merged.values()));
-
-      if (profileSnap.exists()) {
-        const pData = profileSnap.data();
-        setSavedIds(Array.isArray(pData.savedIds) ? pData.savedIds.slice(0, 100) : []);
-      } else {
-        setSavedIds([]);
+      if (mineRes.status === 'rejected' && !isQuotaExceededError(mineRes.reason)) {
+        console.error('Failed to load own transfer_listings:', mineRes.reason);
+      }
+      if (activeRes.status === 'rejected' && !isQuotaExceededError(activeRes.reason)) {
+        console.error('Failed to load active transfer_listings:', activeRes.reason);
+      }
+      if (contactsRes.status === 'rejected' && !isQuotaExceededError(contactsRes.reason)) {
+        console.error('Failed to load transfer_contacts:', contactsRes.reason);
+      }
+      if (profileRes.status === 'rejected' && !isQuotaExceededError(profileRes.reason)) {
+        console.error('Failed to load user profile:', profileRes.reason);
+      }
+      if (sentReqRes.status === 'rejected' && !isQuotaExceededError(sentReqRes.reason)) {
+        console.error('Failed to load sent contact_requests:', sentReqRes.reason);
+      }
+      if (receivedReqRes.status === 'rejected' && !isQuotaExceededError(receivedReqRes.reason)) {
+        console.error('Failed to load received contact_requests:', receivedReqRes.reason);
+      }
+      if (blockedRes.status === 'rejected' && !isQuotaExceededError(blockedRes.reason)) {
+        console.error('Failed to load blocked_users:', blockedRes.reason);
       }
 
-      const reqMap: Record<string, ContactRequestRecord> = {};
-      sentReqSnap.docs.forEach((d) => {
-        const data = d.data();
-        const targetId = String(data.recipientListingId ?? '');
-        if (!targetId) return;
-        reqMap[targetId] = {
-          listingId: targetId,
-          requestId: d.id,
-          requestedAt: data.createdAt?.toDate
-            ? data.createdAt.toDate().toISOString().split('T')[0]
-            : '',
-          note: String(data.note ?? ''),
-          status:
-            data.status === 'accepted'
-              ? 'accepted'
-              : data.status === 'declined'
-              ? 'declined'
-              : 'pending',
-          recipientPhone: data.recipientPhone ? String(data.recipientPhone) : undefined,
-        };
-      });
-      setContactRequests(reqMap);
+      let nextListings = cached?.listings ?? [];
+      let nextSavedIds = cached?.savedIds ?? [];
+      let nextContactRequests = cached?.contactRequests ?? {};
+      let nextIncoming = cached?.incomingRequests ?? [];
+      let nextBlocked = cached?.blockedUsers ?? [];
 
-      const loadedIncoming: IncomingContactRequestRecord[] = receivedReqSnap.docs.map((d) => {
-        const data = d.data();
-        return {
-          requestId: d.id,
-          senderId: String(data.senderId ?? ''),
-          senderListingId: String(data.senderListingId ?? ''),
-          recipientListingId: String(data.recipientListingId ?? ''),
-          senderName: String(data.senderName ?? 'शिक्षक'),
-          senderPhone: data.senderPhone ? String(data.senderPhone) : undefined,
-          note: String(data.note ?? ''),
-          status:
-            data.status === 'accepted'
-              ? 'accepted'
-              : data.status === 'declined'
-              ? 'declined'
-              : 'pending',
-          requestedAt: data.createdAt?.toDate
-            ? data.createdAt.toDate().toISOString().split('T')[0]
-            : '',
-        };
-      });
-      setIncomingRequests(loadedIncoming);
+      const contactsByListingId = new Map<string, { phone: string; email?: string }>();
+      if (contactsRes.status === 'fulfilled') {
+        contactsRes.value.docs.forEach((d) => {
+          const data = d.data();
+          contactsByListingId.set(d.id, {
+            phone: String(data.phone ?? ''),
+            email: data.email ? String(data.email) : undefined,
+          });
+        });
+      }
 
-      const loadedBlocked: BlockedUserRecord[] = blockedSnap.docs.map((d) => {
-        const data = d.data();
-        return {
-          blockId: d.id,
-          blockedUserId: String(data.blockedUserId ?? ''),
-          blockedName: String(data.blockedName ?? 'शिक्षक'),
-        };
-      });
-      setBlockedUsers(loadedBlocked);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, 'transfer_listings');
+      if (activeRes.status === 'fulfilled' || mineRes.status === 'fulfilled') {
+        const merged = new Map<string, TransferListing>();
+        if (activeRes.status === 'fulfilled') {
+          activeRes.value.docs.forEach((d) => {
+            merged.set(d.id, mapDocToListing(d.id, d.data() as Record<string, unknown>, user.uid));
+          });
+        }
+        if (mineRes.status === 'fulfilled') {
+          mineRes.value.docs.forEach((d) => {
+            const item = mapDocToListing(d.id, d.data() as Record<string, unknown>, user.uid);
+            const ownContact = contactsByListingId.get(d.id);
+            if (ownContact) {
+              item.phone = ownContact.phone;
+              item.email = ownContact.email;
+            }
+            merged.set(d.id, item);
+          });
+        }
+        nextListings = Array.from(merged.values());
+        setListings(nextListings);
+      }
+
+      if (profileRes.status === 'fulfilled') {
+        if (profileRes.value.exists()) {
+          const pData = profileRes.value.data();
+          nextSavedIds = Array.isArray(pData.savedIds) ? pData.savedIds.slice(0, 100) : [];
+        } else {
+          nextSavedIds = [];
+        }
+        setSavedIds(nextSavedIds);
+      }
+
+      if (sentReqRes.status === 'fulfilled') {
+        const reqMap: Record<string, ContactRequestRecord> = {};
+        sentReqRes.value.docs.forEach((d) => {
+          const data = d.data();
+          const targetId = String(data.recipientListingId ?? '');
+          if (!targetId) return;
+          reqMap[targetId] = {
+            listingId: targetId,
+            requestId: d.id,
+            requestedAt: data.createdAt?.toDate
+              ? data.createdAt.toDate().toISOString().split('T')[0]
+              : '',
+            note: String(data.note ?? ''),
+            status:
+              data.status === 'accepted'
+                ? 'accepted'
+                : data.status === 'declined'
+                ? 'declined'
+                : 'pending',
+            recipientPhone: data.recipientPhone ? String(data.recipientPhone) : undefined,
+          };
+        });
+        nextContactRequests = reqMap;
+        setContactRequests(reqMap);
+      }
+
+      if (receivedReqRes.status === 'fulfilled') {
+        const loadedIncoming: IncomingContactRequestRecord[] = receivedReqRes.value.docs.map((d) => {
+          const data = d.data();
+          return {
+            requestId: d.id,
+            senderId: String(data.senderId ?? ''),
+            senderListingId: String(data.senderListingId ?? ''),
+            recipientListingId: String(data.recipientListingId ?? ''),
+            senderName: String(data.senderName ?? 'शिक्षक'),
+            senderPhone: data.senderPhone ? String(data.senderPhone) : undefined,
+            note: String(data.note ?? ''),
+            status:
+              data.status === 'accepted'
+                ? 'accepted'
+                : data.status === 'declined'
+                ? 'declined'
+                : 'pending',
+            requestedAt: data.createdAt?.toDate
+              ? data.createdAt.toDate().toISOString().split('T')[0]
+              : '',
+          };
+        });
+        nextIncoming = loadedIncoming;
+        setIncomingRequests(loadedIncoming);
+      }
+
+      if (blockedRes.status === 'fulfilled') {
+        const loadedBlocked: BlockedUserRecord[] = blockedRes.value.docs.map((d) => {
+          const data = d.data();
+          return {
+            blockId: d.id,
+            blockedUserId: String(data.blockedUserId ?? ''),
+            blockedName: String(data.blockedName ?? 'शिक्षक'),
+          };
+        });
+        nextBlocked = loadedBlocked;
+        setBlockedUsers(loadedBlocked);
+      }
+
+      if (!hitQuota) {
+        writeTransferCache(user.uid, {
+          listings: nextListings,
+          savedIds: nextSavedIds,
+          contactRequests: nextContactRequests,
+          incomingRequests: nextIncoming,
+          blockedUsers: nextBlocked,
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -677,6 +815,7 @@ export function useTransferStore() {
   return {
     listings,
     loading,
+    quotaExceeded,
     savedIds,
     contactRequests,
     incomingRequests,

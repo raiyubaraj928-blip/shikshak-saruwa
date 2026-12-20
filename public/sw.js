@@ -1,7 +1,9 @@
-const CACHE_NAME = 'shikshak-saruwa-v1';
+const CACHE_NAME = 'shikshak-saruwa-v2';
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',
+  '/favicon.ico',
+  '/favicon-48x48.png',
   '/icon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',

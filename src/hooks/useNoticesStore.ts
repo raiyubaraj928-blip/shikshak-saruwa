@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   collection,
   doc,
+  getDocs,
   increment,
   limit,
-  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -16,6 +16,7 @@ import type { ShareNoticePayload } from '../components/ShareNoticeModal';
 import {
   db,
   handleFirestoreError,
+  isQuotaExceededError,
   makeSafeDocId,
   OperationType,
 } from '../lib/firebase';
@@ -24,6 +25,39 @@ import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 
 const SEEN_NOTICE_IDS_KEY = 'nepal_teacher_seen_notice_ids_v2';
 const REPORTED_NOTICE_IDS_KEY = 'nepal_teacher_reported_notice_ids_v2';
+const CACHED_NOTICES_KEY = 'shikshak_cached_notices_v1';
+const NOTICES_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface CachedNoticesEnvelope {
+  savedAt: number;
+  items: SaruwaNotice[];
+}
+
+function readCachedNotices(): CachedNoticesEnvelope | null {
+  try {
+    const raw = window.localStorage.getItem(CACHED_NOTICES_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedNoticesEnvelope>;
+    if (typeof parsed.savedAt === 'number' && Array.isArray(parsed.items)) {
+      return { savedAt: parsed.savedAt, items: parsed.items as SaruwaNotice[] };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeCachedNotices(items: SaruwaNotice[]) {
+  try {
+    const payload: CachedNoticesEnvelope = {
+      savedAt: Date.now(),
+      items: items.slice(0, 40),
+    };
+    window.localStorage.setItem(CACHED_NOTICES_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore quota errors (e.g. large base64 images)
+  }
+}
 
 function readIdList(key: string): string[] {
   try {
@@ -44,14 +78,16 @@ interface UseNoticesOptions {
 
 export function useNoticesStore(options?: UseNoticesOptions) {
   const { user } = useAuth();
-  const [notices, setNotices] = useState<SaruwaNotice[]>([]);
+  const [notices, setNotices] = useState<SaruwaNotice[]>(
+    () => readCachedNotices()?.items ?? []
+  );
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [seenIds, setSeenIds] = useState<string[]>(() => readIdList(SEEN_NOTICE_IDS_KEY));
   const [reportedIds, setReportedIds] = useState<string[]>(() =>
     readIdList(REPORTED_NOTICE_IDS_KEY)
   );
   const onNewLiveNoticeRef = useRef(options?.onNewLiveNotice);
   onNewLiveNoticeRef.current = options?.onNewLiveNotice;
-  const initialSnapshotDoneRef = useRef(false);
   const selfSubmittedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -70,18 +106,25 @@ export function useNoticesStore(options?: UseNoticesOptions) {
     }
   }, [reportedIds]);
 
-  // Real-time Firestore listener on public saruwa_notices
+  // Cached fetch on public saruwa_notices to stay well within Firestore free daily read limits
   useEffect(() => {
-    const noticesPath = 'saruwa_notices';
-    const q = query(
-      collection(db, noticesPath),
-      where('isPublic', '==', true),
-      limit(40)
-    );
+    let cancelled = false;
+    const cached = readCachedNotices();
+    if (cached && cached.items.length > 0 && Date.now() - cached.savedAt < NOTICES_CACHE_TTL_MS) {
+      return;
+    }
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
+    const loadNotices = async () => {
+      const noticesPath = 'saruwa_notices';
+      try {
+        const q = query(
+          collection(db, noticesPath),
+          where('isPublic', '==', true),
+          limit(25)
+        );
+        const snapshot = await getDocs(q);
+        if (cancelled) return;
+
         const items: SaruwaNotice[] = snapshot.docs.map((d) => {
           const data = d.data();
           return {
@@ -100,29 +143,25 @@ export function useNoticesStore(options?: UseNoticesOptions) {
           };
         });
 
-        // Sort newest first client-side (avoids requiring composite Firestore index)
         items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
-
-        if (initialSnapshotDoneRef.current) {
-          const addedChanges = snapshot
-            .docChanges()
-            .filter((change) => change.type === 'added');
-          if (addedChanges.length > 0) {
-            const firstAdded = items.find((item) => item.id === addedChanges[0].doc.id);
-            if (firstAdded && !selfSubmittedIdsRef.current.has(firstAdded.id)) {
-              onNewLiveNoticeRef.current?.(firstAdded);
-            }
-          }
-        }
-        initialSnapshotDoneRef.current = true;
+        setQuotaExceeded(false);
         setNotices(items);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, noticesPath);
+        writeCachedNotices(items);
+      } catch (error) {
+        if (cancelled) return;
+        if (isQuotaExceededError(error)) {
+          setQuotaExceeded(true);
+          console.warn('Firestore daily read quota exceeded while loading notices.');
+          return;
+        }
+        console.error('Failed to load saruwa_notices:', error);
       }
-    );
+    };
 
-    return unsubscribe;
+    void loadNotices();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const shareNotice = useCallback(
@@ -194,6 +233,11 @@ export function useNoticesStore(options?: UseNoticesOptions) {
           isPublic: true,
         };
         setSeenIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+        setNotices((prev) => {
+          const next = [created, ...prev.filter((n) => n.id !== created.id)];
+          writeCachedNotices(next);
+          return next;
+        });
         return { ok: true, notice: created };
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, path);
@@ -225,7 +269,11 @@ export function useNoticesStore(options?: UseNoticesOptions) {
   );
 
   const removeNoticeLocally = useCallback((id: string) => {
-    setNotices((prev) => prev.filter((n) => n.id !== id));
+    setNotices((prev) => {
+      const next = prev.filter((n) => n.id !== id);
+      writeCachedNotices(next);
+      return next;
+    });
   }, []);
 
   const markNoticeRead = useCallback((id: string) => {
@@ -242,6 +290,7 @@ export function useNoticesStore(options?: UseNoticesOptions) {
 
   return {
     notices,
+    quotaExceeded,
     unreadNoticeIds,
     reportedIds,
     shareNotice,

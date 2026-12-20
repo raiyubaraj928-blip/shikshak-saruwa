@@ -79,6 +79,7 @@ export default function App() {
   const { user, signInWithGoogle } = useAuth();
   const {
     listings,
+    quotaExceeded: transferQuotaExceeded,
     savedIds,
     contactRequests,
     incomingRequests,
@@ -186,6 +187,7 @@ export default function App() {
 
   const {
     notices,
+    quotaExceeded: noticesQuotaExceeded,
     unreadNoticeIds,
     reportedIds,
     shareNotice,
@@ -937,6 +939,21 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        {(noticesQuotaExceeded || transferQuotaExceeded) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-amber-50/95 backdrop-blur-sm border border-amber-400 rounded-xl p-4 text-xs sm:text-sm text-amber-950 shadow-sm space-y-1"
+          >
+            <p className="font-bold">
+              तपाईंको कुनै पनि डेटा वा सूचना हराएको छैन (अस्थायी दैनिक सीमा पूरा)
+            </p>
+            <p className="leading-relaxed">
+              आज धेरै प्रयोग भएकाले Firebase को निःशुल्क दैनिक रिड सीमा पूरा भएको छ। सुरक्षित डेटा सबै डाटाबेसमै छ—दैनिक सीमा रिसेट हुनासाथ (दिउँसो करिब १:४५ बजेतिर) सबै आवेदन र सूचनाहरू स्वतः सामान्य देखिनेछन्।
+            </p>
+          </div>
+        )}
+
         {/* Live Scrolling Saruwa Notice Ticker */}
         <NoticeTicker notices={notices} onSelectNotice={handleOpenNotice} />
 
