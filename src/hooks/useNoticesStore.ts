@@ -26,7 +26,7 @@ import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 const SEEN_NOTICE_IDS_KEY = 'nepal_teacher_seen_notice_ids_v2';
 const REPORTED_NOTICE_IDS_KEY = 'nepal_teacher_reported_notice_ids_v2';
 const CACHED_NOTICES_KEY = 'shikshak_cached_notices_v1';
-const NOTICES_CACHE_TTL_MS = 10 * 60 * 1000;
+const NOTICES_CACHE_TTL_MS = 30 * 60 * 1000;
 
 interface CachedNoticesEnvelope {
   savedAt: number;
@@ -48,14 +48,28 @@ function readCachedNotices(): CachedNoticesEnvelope | null {
 }
 
 function writeCachedNotices(items: SaruwaNotice[]) {
+  const sliced = items.slice(0, 40);
   try {
     const payload: CachedNoticesEnvelope = {
       savedAt: Date.now(),
-      items: items.slice(0, 40),
+      items: sliced,
     };
     window.localStorage.setItem(CACHED_NOTICES_KEY, JSON.stringify(payload));
   } catch {
-    // Ignore quota errors (e.g. large base64 images)
+    // Fallback: cache notice text/links without large base64 images so notices stay visible
+    try {
+      const compact: CachedNoticesEnvelope = {
+        savedAt: Date.now(),
+        items: sliced.map((item) =>
+          item.imageUrl && item.imageUrl.startsWith('data:')
+            ? { ...item, imageUrl: undefined }
+            : item
+        ),
+      };
+      window.localStorage.setItem(CACHED_NOTICES_KEY, JSON.stringify(compact));
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 }
 

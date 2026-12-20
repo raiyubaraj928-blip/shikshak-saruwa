@@ -34,7 +34,7 @@ import type {
 
 const DISMISSED_NOTIF_KEY = 'nepal_teacher_dismissed_notifs_v2';
 const TRANSFER_CACHE_PREFIX = 'shikshak_cached_transfer_v1_';
-const TRANSFER_CACHE_TTL_MS = 5 * 60 * 1000;
+const TRANSFER_CACHE_TTL_MS = 15 * 60 * 1000;
 
 interface CachedTransferEnvelope {
   savedAt: number;
