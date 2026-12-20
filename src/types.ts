@@ -170,6 +170,50 @@ export interface SupportRequestRecord {
   createdAtLabel: string;
 }
 
+export type CallType = 'audio' | 'video';
+
+export interface ChatPartner {
+  partnerId: string;
+  partnerName: string;
+  partnerSubtitle?: string;
+  myName: string;
+}
+
+export interface MatchChatSummary {
+  chatId: string;
+  uidA: string;
+  uidB: string;
+  nameA: string;
+  nameB: string;
+  lastMessage: string;
+  lastSenderId: string;
+  updatedAtMs: number;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  chatId: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAtMs: number;
+}
+
+export interface MatchCallRecord {
+  id: string;
+  chatId: string;
+  callerId: string;
+  calleeId: string;
+  callerName: string;
+  calleeName: string;
+  callType: CallType;
+  status: 'ringing' | 'accepted' | 'rejected' | 'ended';
+  offerSdp?: string;
+  answerSdp?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
 
 
 

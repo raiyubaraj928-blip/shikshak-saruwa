@@ -163,6 +163,90 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "createdAt"]
+    },
+    "MatchChat": {
+      "title": "Match Chat Room",
+      "description": "Private 1-to-1 chat room between two mutually-matched teachers.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "description": "Exactly 2 participant UIDs" },
+        "uidA": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uidB": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameA": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nameB": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "lastMessage": { "type": "string", "maxLength": 300 },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "participants",
+        "uidA",
+        "uidB",
+        "nameA",
+        "nameB",
+        "lastMessage",
+        "lastSenderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Single real-time message inside a mutual-match chat room.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderId", "senderName", "text", "createdAt"]
+    },
+    "MatchCall": {
+      "title": "Match Call Signaling",
+      "description": "Private WebRTC audio/video call signaling document between two mutually-matched teachers.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "calleeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "calleeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "ended"] },
+        "offerSdp": { "type": "string", "maxLength": 20000 },
+        "answerSdp": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "chatId",
+        "callerId",
+        "calleeId",
+        "callerName",
+        "calleeName",
+        "callType",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CallCandidate": {
+      "title": "WebRTC ICE Candidate",
+      "description": "ICE connectivity candidate exchanged during a peer-to-peer call.",
+      "type": "object",
+      "properties": {
+        "callId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["caller", "callee"] },
+        "candidate": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "sdpMid": { "type": "string", "maxLength": 64 },
+        "sdpMLineIndex": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callId", "senderId", "role", "candidate", "createdAt"]
     }
   },
   "firestore": {
@@ -193,6 +277,22 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Read-only admin registry used for RBAC verification."
+    },
+    "/match_chats/{chatId}": {
+      "schema": { "$ref": "#/entities/MatchChat" },
+      "description": "Private 1-to-1 chat room metadata for two mutually-matched teachers."
+    },
+    "/match_chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages inside a mutual-match chat room."
+    },
+    "/match_calls/{callId}": {
+      "schema": { "$ref": "#/entities/MatchCall" },
+      "description": "Private WebRTC audio/video call signaling rooms between two matched teachers."
+    },
+    "/match_calls/{callId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/CallCandidate" },
+      "description": "ICE candidates exchanged for WebRTC peer-to-peer connectivity."
     }
   }
 }

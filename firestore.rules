@@ -197,6 +197,86 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMatchChat(data) {
+      return data.keys().hasAll([
+          'participants', 'uidA', 'uidB', 'nameA', 'nameB',
+          'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'participants', 'uidA', 'uidB', 'nameA', 'nameB',
+          'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt'
+        ])
+        && data.participants is list && data.participants.size() == 2
+        && data.participants[0] is string && data.participants[1] is string
+        && isValidId(data.uidA) && isValidId(data.uidB) && data.uidA != data.uidB
+        && data.uidA in data.participants && data.uidB in data.participants
+        && data.nameA is string && data.nameA.size() >= 1 && data.nameA.size() <= 120
+        && data.nameB is string && data.nameB.size() >= 1 && data.nameB.size() <= 120
+        && data.lastMessage is string && data.lastMessage.size() <= 300
+        && data.lastSenderId is string && data.lastSenderId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['chatId', 'senderId', 'senderName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['chatId', 'senderId', 'senderName', 'text', 'createdAt'])
+        && isValidId(data.chatId)
+        && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMatchCall(data) {
+      return data.keys().hasAll([
+          'chatId', 'callerId', 'calleeId', 'callerName', 'calleeName',
+          'callType', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'chatId', 'callerId', 'calleeId', 'callerName', 'calleeName',
+          'callType', 'status', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.chatId)
+        && isValidId(data.callerId)
+        && isValidId(data.calleeId)
+        && data.callerId != data.calleeId
+        && data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 120
+        && data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 120
+        && data.callType in ['audio', 'video']
+        && data.status in ['ringing', 'accepted', 'rejected', 'ended']
+        && isOptionalString(data, 'offerSdp', 20000)
+        && isOptionalString(data, 'answerSdp', 20000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCallCandidate(data) {
+      return data.keys().hasAll(['callId', 'senderId', 'role', 'candidate', 'createdAt'])
+        && data.keys().hasOnly(['callId', 'senderId', 'role', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt'])
+        && isValidId(data.callId)
+        && isValidId(data.senderId)
+        && data.role in ['caller', 'callee']
+        && data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 1000
+        && isOptionalString(data, 'sdpMid', 64)
+        && (!('sdpMLineIndex' in data) || (data.sdpMLineIndex is number && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 100))
+        && data.createdAt is timestamp;
+    }
+
+    function isChatMember(chatId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/match_chats/$(chatId)) && (
+        request.auth.uid == get(/databases/$(database)/documents/match_chats/$(chatId)).data.uidA ||
+        request.auth.uid == get(/databases/$(database)/documents/match_chats/$(chatId)).data.uidB
+      );
+    }
+
+    function isCallParticipant(callId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/match_calls/$(callId)) && (
+        request.auth.uid == get(/databases/$(database)/documents/match_calls/$(callId)).data.callerId ||
+        request.auth.uid == get(/databases/$(database)/documents/match_calls/$(callId)).data.calleeId
+      );
+    }
+
     // -------------------------------------------------------------------------
     // /admins/{userId} — Read-only RBAC registry (clients cannot self-assign)
     // -------------------------------------------------------------------------
@@ -383,6 +463,128 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /match_chats/{chatId} — Private 1-to-1 chat rooms for matched teachers
+    // -------------------------------------------------------------------------
+    match /match_chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId)
+        && (isAdmin() || request.auth.uid == existing().uidA || request.auth.uid == existing().uidB);
+      allow list: if isSignedIn()
+        && (isAdmin() || request.auth.uid in resource.data.participants);
+      allow create: if isVerified() && isValidId(chatId)
+        && isValidMatchChat(incoming())
+        && (request.auth.uid == incoming().uidA || request.auth.uid == incoming().uidB)
+        && incoming().lastMessage == ''
+        && incoming().lastSenderId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(chatId)
+        && isValidMatchChat(incoming())
+        && incoming().uidA == existing().uidA
+        && incoming().uidB == existing().uidB
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            (request.auth.uid == existing().uidA || request.auth.uid == existing().uidB) &&
+            incoming().lastSenderId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(chatId);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId)
+          && (isAdmin() || isChatMember(chatId));
+        allow list: if isSignedIn()
+          && (isAdmin() || isChatMember(chatId));
+        allow create: if isVerified() && isValidId(chatId) && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().chatId == chatId
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isChatMember(chatId);
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(chatId) && isValidId(messageId)
+          && (existing().senderId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /match_calls/{callId} — Private WebRTC audio/video signaling rooms
+    // -------------------------------------------------------------------------
+    match /match_calls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId)
+        && (isAdmin() || existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.callerId == request.auth.uid || resource.data.calleeId == request.auth.uid);
+      allow create: if isVerified() && isValidId(callId)
+        && isValidMatchCall(incoming())
+        && incoming().callerId == request.auth.uid
+        && incoming().status == 'ringing'
+        && !('answerSdp' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(callId)
+        && isValidMatchCall(incoming())
+        && incoming().chatId == existing().chatId
+        && incoming().callerId == existing().callerId
+        && incoming().calleeId == existing().calleeId
+        && incoming().callType == existing().callType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status in ['ringing', 'accepted'] && (
+              (
+                existing().calleeId == request.auth.uid &&
+                existing().status == 'ringing' &&
+                incoming().status == 'accepted' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'answerSdp', 'updatedAt'])
+              ) ||
+              (
+                existing().calleeId == request.auth.uid &&
+                existing().status == 'ringing' &&
+                incoming().status == 'rejected' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                existing().callerId == request.auth.uid &&
+                existing().status == 'ringing' &&
+                incoming().status == 'ringing' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['offerSdp', 'updatedAt'])
+              ) ||
+              (
+                (existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid) &&
+                incoming().status == 'ended' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(callId)
+        && (existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid || isAdmin());
+
+      match /candidates/{candidateId} {
+        allow get: if isSignedIn() && isValidId(callId) && isValidId(candidateId)
+          && (isAdmin() || isCallParticipant(callId));
+        allow list: if isSignedIn()
+          && (isAdmin() || isCallParticipant(callId));
+        allow create: if isVerified() && isValidId(callId) && isValidId(candidateId)
+          && isValidCallCandidate(incoming())
+          && incoming().callId == callId
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isCallParticipant(callId);
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(callId) && isValidId(candidateId)
+          && (existing().senderId == request.auth.uid || isAdmin());
+      }
     }
   }
 }

@@ -10,6 +10,7 @@ import {
   Phone,
   Send,
   ShieldCheck,
+  Video,
   X,
 } from 'lucide-react';
 import { formatWardLabel, toNepaliDigits } from '../data/nepalAdminData';
@@ -27,6 +28,8 @@ interface DetailModalProps {
   onToggleHidden?: (id: string) => void;
   onJumpToMatcher: () => void;
   onOpenDocuments: (listing: TransferListing, partner: TransferListing | null) => void;
+  onStartChat?: (listing: TransferListing) => void;
+  onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
   onClose: () => void;
   onCopied: () => void;
 }
@@ -41,6 +44,8 @@ export function DetailModal({
   onToggleHidden,
   onJumpToMatcher,
   onOpenDocuments,
+  onStartChat,
+  onStartCall,
   onClose,
   onCopied,
 }: DetailModalProps) {
@@ -286,8 +291,43 @@ export function DetailModal({
 
               <p className="text-xs text-slate-600 leading-relaxed">
                 तपाईंको प्रोफाइलसँग तह, विषय र पालिका दुवै तर्फबाट <strong>१००% पारस्परिक म्याच</strong> भएको हुँदा
-                यो शिक्षकको पूरा नाम, विद्यालय, फोन नम्बर, WhatsApp र अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
+                यो शिक्षकसँग सिधै एपभित्र <strong>च्याट, अडियो कल, भिडियो कल</strong> वा अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
               </p>
+
+              {listing.ownerId && (onStartChat || onStartCall) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {onStartChat && (
+                    <button
+                      type="button"
+                      onClick={() => onStartChat(listing)}
+                      className="inline-flex items-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      च्याट गर्नुहोस्
+                    </button>
+                  )}
+                  {onStartCall && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onStartCall(listing, 'audio')}
+                        className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        अडियो कल
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onStartCall(listing, 'video')}
+                        className="inline-flex items-center gap-1.5 bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        भिडियो कल
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
 
               <div className="pt-3 border-t border-emerald-200/70">
                 <label

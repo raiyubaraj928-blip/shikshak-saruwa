@@ -9,6 +9,7 @@ import {
   Pencil,
   Phone,
   Trash2,
+  Video,
 } from 'lucide-react';
 import { formatWardLabel, toNepaliDigits } from '../data/nepalAdminData';
 import type { TransferListing } from '../types';
@@ -28,6 +29,8 @@ interface ListingCardProps {
   onToggleHidden?: (id: string) => void;
   onEdit?: (listing: TransferListing) => void;
   onOpenDocuments?: (listing: TransferListing) => void;
+  onStartChat?: (listing: TransferListing) => void;
+  onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
   onRequestDelete: (listing: TransferListing) => void;
 }
 
@@ -44,6 +47,8 @@ export function ListingCard({
   onToggleHidden,
   onEdit,
   onOpenDocuments,
+  onStartChat,
+  onStartCall,
   onRequestDelete,
 }: ListingCardProps) {
   const borderClass = listing.isHidden
@@ -212,6 +217,36 @@ export function ListingCard({
             </a>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {listing.ownerId && onStartChat && (
+              <button
+                type="button"
+                onClick={() => onStartChat(listing)}
+                className="inline-flex items-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                च्याट
+              </button>
+            )}
+            {listing.ownerId && onStartCall && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onStartCall(listing, 'audio')}
+                  className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  अडियो कल
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onStartCall(listing, 'video')}
+                  className="inline-flex items-center gap-1.5 bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  भिडियो कल
+                </button>
+              </>
+            )}
             <a
               href={buildWhatsAppUrl(
                 listing.phone,

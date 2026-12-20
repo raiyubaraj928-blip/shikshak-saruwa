@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { useAuth } from './components/AuthProvider';
+import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { CallModal, type ActiveCallSession } from './components/CallModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CyclicLoopCard } from './components/CyclicLoopCard';
 import { DetailModal } from './components/DetailModal';
@@ -24,7 +26,9 @@ import { DocumentsModal } from './components/DocumentsModal';
 import { GuideModal } from './components/GuideModal';
 import { Header } from './components/Header';
 import { ListingCard } from './components/ListingCard';
+import { MatchChatModal } from './components/MatchChatModal';
 import { MatchedToggleSwitch } from './components/MatchedToggleSwitch';
+import { MatchInboxModal } from './components/MatchInboxModal';
 import { NoticeBoard } from './components/NoticeBoard';
 import { NoticeDetailModal } from './components/NoticeDetailModal';
 import { NoticeTicker } from './components/NoticeTicker';
@@ -41,9 +45,13 @@ import {
 } from './data/nepalAdminData';
 import { useNoticesStore } from './hooks/useNoticesStore';
 import { useTransferStore } from './hooks/useTransferStore';
+import { db } from './lib/firebase';
 import type {
   ApplicantFourWayLoop,
   ApplicantThreeWayLoop,
+  CallType,
+  ChatPartner,
+  MatchCallRecord,
   MatchNotification,
   SaruwaNotice,
   ToastMessage,
@@ -88,6 +96,11 @@ export default function App() {
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [activeChatPartner, setActiveChatPartner] = useState<ChatPartner | null>(null);
+  const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
+  const activeCallRef = useRef<ActiveCallSession | null>(null);
+  activeCallRef.current = activeCall;
   const [selectedNotice, setSelectedNotice] = useState<SaruwaNotice | null>(null);
   const [liveNoticeBanner, setLiveNoticeBanner] = useState<SaruwaNotice | null>(null);
   const [docModalState, setDocModalState] = useState<{
@@ -394,6 +407,136 @@ export default function App() {
     setDocModalState({ isOpen: true, source: mine, partner });
   };
 
+  const buildChatPartner = useCallback(
+    (listing: TransferListing): ChatPartner | null => {
+      if (!user || !listing.ownerId || listing.ownerId === user.uid) return null;
+      const myName =
+        matchedMineByPartnerId.get(listing.id)?.name ??
+        myActiveListings[0]?.name ??
+        myListings[0]?.name ??
+        user.displayName ??
+        'शिक्षक';
+      return {
+        partnerId: listing.ownerId,
+        partnerName: listing.name,
+        partnerSubtitle: `${listing.currentPalika}, ${listing.currentDistrict} · ${listing.level} (${listing.subject})`,
+        myName,
+      };
+    },
+    [user, matchedMineByPartnerId, myActiveListings, myListings]
+  );
+
+  const handleStartChatForListing = useCallback(
+    (listing: TransferListing) => {
+      if (!user) {
+        pushToast('च्याट गर्न पहिले Google लगइन गर्नुहोस्।', 'warning');
+        void handleSignIn();
+        return;
+      }
+      const partner = buildChatPartner(listing);
+      if (!partner) {
+        pushToast('यो शिक्षकसँग च्याट उपलब्ध छैन।', 'warning');
+        return;
+      }
+      setSelectedListingId(null);
+      setActiveChatPartner(partner);
+    },
+    [user, buildChatPartner, pushToast, handleSignIn]
+  );
+
+  const handleStartCallForPartner = useCallback(
+    (partner: ChatPartner, callType: CallType) => {
+      if (!user) {
+        pushToast('कल गर्न पहिले Google लगइन गर्नुहोस्।', 'warning');
+        void handleSignIn();
+        return;
+      }
+      if (activeCallRef.current) {
+        pushToast('पहिले नै अर्को कल चलिरहेको छ।', 'warning');
+        return;
+      }
+      setActiveChatPartner(null);
+      setSelectedListingId(null);
+      setActiveCall({
+        mode: 'outgoing',
+        callType,
+        partner,
+      });
+    },
+    [user, pushToast, handleSignIn]
+  );
+
+  const handleStartCallForListing = useCallback(
+    (listing: TransferListing, callType: CallType) => {
+      const partner = buildChatPartner(listing);
+      if (!partner) {
+        pushToast('यो शिक्षकसँग कल उपलब्ध छैन।', 'warning');
+        return;
+      }
+      handleStartCallForPartner(partner, callType);
+    },
+    [buildChatPartner, handleStartCallForPartner, pushToast]
+  );
+
+  // Real-time incoming call listener (single-field query, no composite index needed)
+  useEffect(() => {
+    if (!user) return;
+    const callsQuery = query(
+      collection(db, 'match_calls'),
+      where('calleeId', '==', user.uid),
+      limit(10)
+    );
+    const unsubscribe = onSnapshot(
+      callsQuery,
+      (snap) => {
+        if (activeCallRef.current) return;
+        const nowMs = Date.now();
+        const incoming = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const createdAtMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : 0;
+            const updatedAtMs = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : createdAtMs;
+            return {
+              id: d.id,
+              chatId: String(data.chatId ?? ''),
+              callerId: String(data.callerId ?? ''),
+              calleeId: String(data.calleeId ?? ''),
+              callerName: String(data.callerName ?? 'शिक्षक'),
+              calleeName: String(data.calleeName ?? 'शिक्षक'),
+              callType: data.callType === 'video' ? 'video' : 'audio',
+              status: data.status,
+              offerSdp: data.offerSdp ? String(data.offerSdp) : undefined,
+              createdAtMs,
+              updatedAtMs,
+            } as MatchCallRecord;
+          })
+          .find(
+            (c) =>
+              c.status === 'ringing' &&
+              c.updatedAtMs > 0 &&
+              nowMs - c.updatedAtMs < 90_000
+          );
+
+        if (incoming) {
+          setActiveCall({
+            mode: 'incoming',
+            callType: incoming.callType,
+            partner: {
+              partnerId: incoming.callerId,
+              partnerName: incoming.callerName,
+              myName: incoming.calleeName,
+            },
+            incomingCall: incoming,
+          });
+        }
+      },
+      () => {
+        // Ignore transient permission/offline listener notice
+      }
+    );
+    return unsubscribe;
+  }, [user]);
+
   const handleOpenNewPost = () => {
     if (!user) {
       pushToast('सरुवा विवरण दर्ता गर्न पहिले Google लगइन गर्नुहोस्।', 'warning');
@@ -564,6 +707,7 @@ export default function App() {
         onOpenGuide={() => setGuideModalOpen(true)}
         onOpenDocuments={handleOpenDocumentsFromHeader}
         onOpenAdmin={() => setAdminModalOpen(true)}
+        onOpenInbox={() => setInboxOpen(true)}
         onOpenQR={() => setQrModalOpen(true)}
         onJumpToMatcher={() => scrollTo('matcher-section')}
         onJumpToDirectory={() => scrollTo('directory-section')}
@@ -1094,6 +1238,8 @@ export default function App() {
                     onToggleHidden={handleToggleHidden}
                     onEdit={item.isMine ? handleOpenEdit : undefined}
                     onOpenDocuments={isMutual ? handleOpenDocumentsForPartner : undefined}
+                    onStartChat={isMutual ? handleStartChatForListing : undefined}
+                    onStartCall={isMutual ? handleStartCallForListing : undefined}
                     onRequestDelete={handleRequestDeleteOwn}
                   />
                 );
@@ -1226,6 +1372,8 @@ export default function App() {
             });
           }
         }}
+        onStartChat={isSelectedContactUnlocked ? handleStartChatForListing : undefined}
+        onStartCall={isSelectedContactUnlocked ? handleStartCallForListing : undefined}
         onClose={() => setSelectedListingId(null)}
         onCopied={() => pushToast('सन्देश क्लिपबोर्डमा कपी भयो!', 'success')}
       />
@@ -1276,6 +1424,25 @@ export default function App() {
       <QRShareModal
         isOpen={qrModalOpen}
         onClose={() => setQrModalOpen(false)}
+      />
+
+      <MatchInboxModal
+        isOpen={inboxOpen}
+        onClose={() => setInboxOpen(false)}
+        onOpenChat={(partner) => setActiveChatPartner(partner)}
+        onStartCall={handleStartCallForPartner}
+      />
+
+      <MatchChatModal
+        partner={activeChatPartner}
+        onClose={() => setActiveChatPartner(null)}
+        onStartCall={handleStartCallForPartner}
+      />
+
+      <CallModal
+        session={activeCall}
+        onClose={() => setActiveCall(null)}
+        onEnded={(msg) => pushToast(msg)}
       />
 
       <OfflineIndicator />

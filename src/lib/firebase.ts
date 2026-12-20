@@ -93,4 +93,10 @@ export function makeSafeDocId(prefix: string): string {
   return `${cleanPrefix}-${Date.now()}-${rand}`;
 }
 
+export function makeChatId(uid1: string, uid2: string): string {
+  const clean1 = uid1.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
+  const clean2 = uid2.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
+  return [clean1, clean2].sort().join('__');
+}
+
 export { firebaseConfig };
