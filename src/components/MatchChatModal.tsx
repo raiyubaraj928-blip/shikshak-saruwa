@@ -20,6 +20,7 @@ import {
   OperationType,
 } from '../lib/firebase';
 import type { CallType, ChatMessageRecord, ChatPartner } from '../types';
+import { sanitizeExternalUrl } from '../utils/url';
 import { useAuth } from './AuthProvider';
 
 interface MatchChatModalProps {
@@ -35,6 +36,35 @@ function formatMessageTime(ms: number): string {
   return new Date(ms).toLocaleTimeString('ne-NP', {
     hour: '2-digit',
     minute: '2-digit',
+  });
+}
+
+const URL_REGEX = /(https?:\/\/[^\s]+)/gi;
+
+function renderMessageWithLinks(text: string, isMine: boolean) {
+  const parts = text.split(URL_REGEX);
+  return parts.map((part, idx) => {
+    if (/^https?:\/\//i.test(part)) {
+      const safeUrl = sanitizeExternalUrl(part);
+      if (safeUrl) {
+        return (
+          <a
+            key={`${idx}-${safeUrl}`}
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`underline break-all font-medium ${
+              isMine
+                ? 'text-sky-200 hover:text-white'
+                : 'text-blue-600 hover:text-blue-800'
+            }`}
+          >
+            {part}
+          </a>
+        );
+      }
+    }
+    return part;
   });
 }
 
@@ -298,7 +328,7 @@ export function MatchChatModal({
                         : 'bg-white text-slate-900 border border-slate-200 rounded-bl-sm'
                     }`}
                   >
-                    {msg.text}
+                    {renderMessageWithLinks(msg.text, isMine)}
                   </div>
                   <span className="text-[10px] text-slate-400 mt-0.5 px-1">
                     {formatMessageTime(msg.createdAtMs)}
