@@ -97,7 +97,6 @@ export function useTransferStore() {
   const [listings, setListings] = useState<TransferListing[]>([]);
   const [loading, setLoading] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [checkedDocs, setCheckedDocs] = useState<string[]>([]);
   const [contactRequests, setContactRequests] = useState<Record<string, ContactRequestRecord>>({});
   const [notifications, setNotifications] = useState<MatchNotification[]>([]);
   const [dismissedNotificationIds, setDismissedNotificationIds] =
@@ -118,7 +117,6 @@ export function useTransferStore() {
     if (!user) {
       setListings([]);
       setSavedIds([]);
-      setCheckedDocs([]);
       setContactRequests({});
       setNotifications([]);
       return;
@@ -187,10 +185,8 @@ export function useTransferStore() {
       if (profileSnap.exists()) {
         const pData = profileSnap.data();
         setSavedIds(Array.isArray(pData.savedIds) ? pData.savedIds.slice(0, 100) : []);
-        setCheckedDocs(Array.isArray(pData.checkedDocs) ? pData.checkedDocs.slice(0, 50) : []);
       } else {
         setSavedIds([]);
-        setCheckedDocs([]);
       }
 
       const reqMap: Record<string, ContactRequestRecord> = {};
@@ -228,7 +224,7 @@ export function useTransferStore() {
   }, [authReady, reloadData]);
 
   const persistUserPrefs = useCallback(
-    async (nextSaved: string[], nextChecked: string[]) => {
+    async (nextSaved: string[]) => {
       if (!user) return;
       const userRef = doc(db, 'users', user.uid);
       const path = `users/${user.uid}`;
@@ -238,14 +234,14 @@ export function useTransferStore() {
           await updateDoc(userRef, {
             displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
             savedIds: nextSaved.slice(0, 100),
-            checkedDocs: nextChecked.slice(0, 50),
+            checkedDocs: [],
             updatedAt: serverTimestamp(),
           });
         } else {
           await setDoc(userRef, {
             displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
             savedIds: nextSaved.slice(0, 100),
-            checkedDocs: nextChecked.slice(0, 50),
+            checkedDocs: [],
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -425,12 +421,12 @@ export function useTransferStore() {
         const exists = prev.includes(id);
         isNowSaved = !exists;
         const next = exists ? prev.filter((savedId) => savedId !== id) : [...prev, id];
-        void persistUserPrefs(next, checkedDocs);
+        void persistUserPrefs(next);
         return next;
       });
       return isNowSaved;
     },
-    [checkedDocs, persistUserPrefs]
+    [persistUserPrefs]
   );
 
   const sendContactRequest = useCallback(
@@ -494,23 +490,6 @@ export function useTransferStore() {
     [user, contactRequests]
   );
 
-  const toggleDocCheck = useCallback(
-    (docId: string) => {
-      setCheckedDocs((prev) => {
-        const exists = prev.includes(docId);
-        const next = exists ? prev.filter((id) => id !== docId) : [...prev, docId];
-        void persistUserPrefs(savedIds, next);
-        return next;
-      });
-    },
-    [savedIds, persistUserPrefs]
-  );
-
-  const resetDocChecklist = useCallback(() => {
-    setCheckedDocs([]);
-    void persistUserPrefs(savedIds, []);
-  }, [savedIds, persistUserPrefs]);
-
   const addNotifications = useCallback((incoming: MatchNotification[]) => {
     if (incoming.length === 0) return;
     setNotifications((prev) => {
@@ -546,7 +525,6 @@ export function useTransferStore() {
     loading,
     savedIds,
     contactRequests,
-    checkedDocs,
     notifications,
     dismissedNotificationIds,
     reloadData,
@@ -557,8 +535,6 @@ export function useTransferStore() {
     toggleSave,
     sendContactRequest,
     cancelContactRequest,
-    toggleDocCheck,
-    resetDocChecklist,
     addNotifications,
     markNotificationRead,
     markAllNotificationsRead,

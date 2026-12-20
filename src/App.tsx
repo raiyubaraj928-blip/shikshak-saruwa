@@ -20,7 +20,6 @@ import { useAuth } from './components/AuthProvider';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CyclicLoopCard } from './components/CyclicLoopCard';
 import { DetailModal } from './components/DetailModal';
-import { DocumentChecklist } from './components/DocumentChecklist';
 import { DocumentsModal } from './components/DocumentsModal';
 import { GuideModal } from './components/GuideModal';
 import { Header } from './components/Header';
@@ -65,7 +64,6 @@ export default function App() {
     listings,
     savedIds,
     contactRequests,
-    checkedDocs,
     notifications,
     dismissedNotificationIds,
     addListing,
@@ -75,8 +73,6 @@ export default function App() {
     toggleSave,
     sendContactRequest,
     cancelContactRequest,
-    toggleDocCheck,
-    resetDocChecklist,
     addNotifications,
     markNotificationRead,
     markAllNotificationsRead,
@@ -1127,32 +1123,20 @@ export default function App() {
             onSelectNotice={handleOpenNotice}
           />
         </section>
-
-        {/* Transfer Document Checklist Section */}
-        <section
-          id="checklist-section"
-          aria-label="सरुवाका लागि आवश्यक कागजात चेकलिस्ट"
-          className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6"
-        >
-          <DocumentChecklist
-            checkedIds={checkedDocs}
-            onToggle={toggleDocCheck}
-            onReset={() => {
-              resetDocChecklist();
-              pushToast('कागजात चेकलिस्ट रिसेट गरियो।');
-            }}
-            onOpenDocuments={handleOpenDocumentsFromHeader}
-          />
-        </section>
       </main>
 
       <footer className="mt-10 bg-white border-t border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-600">
-          <p>
-            <strong className="text-slate-900">शिक्षक पारस्परिक सरुवा सहजीकरण</strong> — गोपनीयता
-            सुरक्षित सरुवा प्लेटफर्म। यहाँ तपाईंको विवरणसँग १००% पारस्परिक म्याच भएका शिक्षकहरू मात्र
-            देखिन्छन्।
-          </p>
+          <div className="space-y-1">
+            <p>
+              <strong className="text-slate-900">शिक्षक पारस्परिक सरुवा सहजीकरण</strong> — गोपनीयता
+              सुरक्षित सरुवा प्लेटफर्म। यहाँ तपाईंको विवरणसँग १००% पारस्परिक म्याच भएका शिक्षकहरू मात्र
+              देखिन्छन्।
+            </p>
+            <p className="text-[11px] text-slate-500">
+              © २०२६ शिक्षक पारस्परिक सरुवा सहजीकरण · सर्वाधिकार सुरक्षित।
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <button
               type="button"
@@ -1260,13 +1244,6 @@ export default function App() {
 
       <GuideModal
         isOpen={guideModalOpen}
-        checkedDocs={checkedDocs}
-        onToggleDoc={toggleDocCheck}
-        onResetDocs={() => {
-          resetDocChecklist();
-          pushToast('कागजात चेकलिस्ट रिसेट गरियो।');
-        }}
-        onOpenDocuments={handleOpenDocumentsFromHeader}
         onClose={() => setGuideModalOpen(false)}
       />
 

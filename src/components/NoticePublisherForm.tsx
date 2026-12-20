@@ -15,7 +15,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 
 /**
  * Admin-only notice publisher form (ready to mount strictly inside the
- * server-authenticated Admin Dashboard for ryubaraj200@gmail.com).
+ * server-authenticated Admin Dashboard).
  */
 export function NoticePublisherForm({
   notices,

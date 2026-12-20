@@ -3,7 +3,6 @@ import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-export const ADMIN_EMAIL = 'ryubaraj200@gmail.com';
 export const ADMIN_EMAILS = [
   'ryubaraj200@gmail.com',
   'raiyubaraj928@gmail.com',

@@ -1,32 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { X } from 'lucide-react';
-import { DocumentChecklist } from './DocumentChecklist';
 
 interface GuideModalProps {
   isOpen: boolean;
-  checkedDocs: string[];
-  onToggleDoc: (id: string) => void;
-  onResetDocs: () => void;
-  onOpenDocuments: () => void;
   onClose: () => void;
 }
 
-export function GuideModal({
-  isOpen,
-  checkedDocs,
-  onToggleDoc,
-  onResetDocs,
-  onOpenDocuments,
-  onClose,
-}: GuideModalProps) {
-  const [tab, setTab] = useState<'process' | 'checklist'>('checklist');
-
-  useEffect(() => {
-    if (isOpen) {
-      setTab('checklist');
-    }
-  }, [isOpen]);
-
+export function GuideModal({ isOpen, onClose }: GuideModalProps) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -51,7 +31,7 @@ export function GuideModal({
       <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-4 shrink-0">
           <h2 id="guide-modal-title" className="text-lg font-bold text-[#172554]">
-            पारस्परिक सरुवा निर्देशिका र कागजात चेकलिस्ट
+            पारस्परिक सरुवा निर्देशिका
           </h2>
           <button
             type="button"
@@ -63,45 +43,8 @@ export function GuideModal({
           </button>
         </div>
 
-        <div className="px-6 pt-2.5 border-b border-slate-200 bg-slate-50 flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => setTab('checklist')}
-            className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-              tab === 'checklist'
-                ? 'border-[#c8102e] text-[#172554] bg-white rounded-t-md'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            कागजात चेकलिस्ट
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('process')}
-            className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-              tab === 'process'
-                ? 'border-[#c8102e] text-[#172554] bg-white rounded-t-md'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            सरुवा प्रक्रिया
-          </button>
-        </div>
-
         <div className="p-6 overflow-y-auto flex-1">
-          {tab === 'checklist' ? (
-            <DocumentChecklist
-              checkedIds={checkedDocs}
-              onToggle={onToggleDoc}
-              onReset={onResetDocs}
-              onOpenDocuments={() => {
-                onClose();
-                onOpenDocuments();
-              }}
-              compact
-            />
-          ) : (
-            <div className="space-y-5">
+          <div className="space-y-5">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-[#1e3a8a] leading-relaxed">
                 <strong>महत्वपूर्ण शर्त:</strong> पारस्परिक सरुवा (दोहोरो सहमतिमा सरुवा) का लागि दुवै
                 शिक्षकको <strong>तह (Level)</strong>, <strong>विषय (Subject)</strong> र{' '}
@@ -137,7 +80,6 @@ export function GuideModal({
                 </li>
               </ol>
             </div>
-          )}
         </div>
 
         <div className="bg-slate-50 border-t border-slate-200 px-6 py-3.5 flex justify-end shrink-0">
