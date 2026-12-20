@@ -21,56 +21,34 @@ import {
   OperationType,
 } from '../lib/firebase';
 import type { SaruwaNotice } from '../types';
+import {
+  dedupeInFlight,
+  isInQuotaCooldown,
+  markQuotaCooldown,
+  readUltraCache,
+  writeUltraCache,
+} from '../utils/cache';
 import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 
 const SEEN_NOTICE_IDS_KEY = 'nepal_teacher_seen_notice_ids_v2';
 const REPORTED_NOTICE_IDS_KEY = 'nepal_teacher_reported_notice_ids_v2';
-const CACHED_NOTICES_KEY = 'shikshak_cached_notices_v1';
-const NOTICES_CACHE_TTL_MS = 30 * 60 * 1000;
+const NOTICES_ULTRA_KEY = 'notices';
+const NOTICES_CACHE_TTL_MS = 45 * 60 * 1000;
 
-interface CachedNoticesEnvelope {
-  savedAt: number;
-  items: SaruwaNotice[];
-}
-
-function readCachedNotices(): CachedNoticesEnvelope | null {
-  try {
-    const raw = window.localStorage.getItem(CACHED_NOTICES_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedNoticesEnvelope>;
-    if (typeof parsed.savedAt === 'number' && Array.isArray(parsed.items)) {
-      return { savedAt: parsed.savedAt, items: parsed.items as SaruwaNotice[] };
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return null;
+function readCachedNotices(): { items: SaruwaNotice[]; fresh: boolean } | null {
+  const hit = readUltraCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY);
+  if (!hit || !Array.isArray(hit.value)) return null;
+  return { items: hit.value, fresh: hit.fresh };
 }
 
 function writeCachedNotices(items: SaruwaNotice[]) {
   const sliced = items.slice(0, 40);
-  try {
-    const payload: CachedNoticesEnvelope = {
-      savedAt: Date.now(),
-      items: sliced,
-    };
-    window.localStorage.setItem(CACHED_NOTICES_KEY, JSON.stringify(payload));
-  } catch {
-    // Fallback: cache notice text/links without large base64 images so notices stay visible
-    try {
-      const compact: CachedNoticesEnvelope = {
-        savedAt: Date.now(),
-        items: sliced.map((item) =>
-          item.imageUrl && item.imageUrl.startsWith('data:')
-            ? { ...item, imageUrl: undefined }
-            : item
-        ),
-      };
-      window.localStorage.setItem(CACHED_NOTICES_KEY, JSON.stringify(compact));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
+  const compact = sliced.map((item) =>
+    item.imageUrl && item.imageUrl.startsWith('data:')
+      ? { ...item, imageUrl: undefined }
+      : item
+  );
+  writeUltraCache(NOTICES_ULTRA_KEY, sliced, NOTICES_CACHE_TTL_MS, compact);
 }
 
 function readIdList(key: string): string[] {
@@ -120,52 +98,58 @@ export function useNoticesStore(options?: UseNoticesOptions) {
     }
   }, [reportedIds]);
 
-  // Cached fetch on public saruwa_notices to stay well within Firestore free daily read limits
+  // Ultra-cached fetch on public saruwa_notices with quota circuit breaker
   useEffect(() => {
     let cancelled = false;
     const cached = readCachedNotices();
-    if (cached && cached.items.length > 0 && Date.now() - cached.savedAt < NOTICES_CACHE_TTL_MS) {
+    if (cached && cached.fresh && cached.items.length > 0) {
+      return;
+    }
+    if (isInQuotaCooldown()) {
+      setQuotaExceeded(true);
       return;
     }
 
     const loadNotices = async () => {
       const noticesPath = 'saruwa_notices';
       try {
-        const q = query(
-          collection(db, noticesPath),
-          where('isPublic', '==', true),
-          limit(25)
-        );
-        const snapshot = await getDocs(q);
-        if (cancelled) return;
-
-        const items: SaruwaNotice[] = snapshot.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            ownerId: data.ownerId ? String(data.ownerId) : undefined,
-            title: String(data.title ?? ''),
-            location: data.location ? String(data.location) : undefined,
-            sourceType: (data.sourceType ?? 'Facebook') as SaruwaNotice['sourceType'],
-            postedByName: data.postedByName ? String(data.postedByName) : undefined,
-            imageUrl: data.imageUrl ? String(data.imageUrl) : undefined,
-            externalUrl: data.externalUrl ? String(data.externalUrl) : undefined,
-            description: String(data.description ?? ''),
-            publishedAt: String(data.publishedAt ?? ''),
-            reportCount: typeof data.reportCount === 'number' ? data.reportCount : 0,
-            isPublic: Boolean(data.isPublic),
-          };
+        const items = await dedupeInFlight('fetch_public_notices', async () => {
+          const q = query(
+            collection(db, noticesPath),
+            where('isPublic', '==', true),
+            limit(20)
+          );
+          const snapshot = await getDocs(q);
+          const mapped: SaruwaNotice[] = snapshot.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              ownerId: data.ownerId ? String(data.ownerId) : undefined,
+              title: String(data.title ?? ''),
+              location: data.location ? String(data.location) : undefined,
+              sourceType: (data.sourceType ?? 'Facebook') as SaruwaNotice['sourceType'],
+              postedByName: data.postedByName ? String(data.postedByName) : undefined,
+              imageUrl: data.imageUrl ? String(data.imageUrl) : undefined,
+              externalUrl: data.externalUrl ? String(data.externalUrl) : undefined,
+              description: String(data.description ?? ''),
+              publishedAt: String(data.publishedAt ?? ''),
+              reportCount: typeof data.reportCount === 'number' ? data.reportCount : 0,
+              isPublic: Boolean(data.isPublic),
+            };
+          });
+          mapped.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
+          return mapped;
         });
 
-        items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
+        if (cancelled) return;
         setQuotaExceeded(false);
         setNotices(items);
         writeCachedNotices(items);
       } catch (error) {
         if (cancelled) return;
         if (isQuotaExceededError(error)) {
+          markQuotaCooldown();
           setQuotaExceeded(true);
-          console.warn('Firestore daily read quota exceeded while loading notices.');
           return;
         }
         console.error('Failed to load saruwa_notices:', error);

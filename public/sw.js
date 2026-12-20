@@ -1,5 +1,6 @@
-const CACHE_NAME = 'shikshak-saruwa-v3';
-const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v1';
+const CACHE_NAME = 'shikshak-saruwa-v4';
+const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v2';
+const MAX_DYNAMIC_ENTRIES = 60;
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -11,6 +12,19 @@ const CORE_ASSETS = [
   '/pwa-512x512.png',
   '/apple-touch-icon.png',
 ];
+
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length > maxEntries) {
+      const overflow = keys.length - maxEntries;
+      await Promise.all(keys.slice(0, overflow).map((req) => cache.delete(req)));
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -38,7 +52,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Cache-first for static Google Fonts so Nepali Devanagari typography loads instantaneously
+  // Cache-first for static Google Fonts so Nepali Devanagari text paints immediately
   if (
     url.hostname === 'fonts.googleapis.com' ||
     url.hostname === 'fonts.gstatic.com'
@@ -69,7 +83,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML navigation requests so deploys arrive immediately
+  // Network-first for HTML navigation so fresh deploys arrive cleanly
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -83,14 +97,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for same-origin JS, CSS, and image assets (instant load + background refresh)
+  // Stale-while-revalidate for same-origin JS/CSS/image assets with automatic cache trimming
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(req).then((cached) => {
           const networkFetch = fetch(req)
             .then((res) => {
-              if (res.ok) cache.put(req, res.clone());
+              if (res.ok) {
+                void cache.put(req, res.clone()).then(() => trimCache(CACHE_NAME, MAX_DYNAMIC_ENTRIES));
+              }
               return res;
             })
             .catch(() => cached);

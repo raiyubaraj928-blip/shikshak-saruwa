@@ -31,13 +31,18 @@ import type {
   ReportReason,
   TransferListing,
 } from '../types';
+import {
+  dedupeInFlight,
+  isInQuotaCooldown,
+  markQuotaCooldown,
+  readUltraCache,
+  writeUltraCache,
+} from '../utils/cache';
 
 const DISMISSED_NOTIF_KEY = 'nepal_teacher_dismissed_notifs_v2';
-const TRANSFER_CACHE_PREFIX = 'shikshak_cached_transfer_v1_';
-const TRANSFER_CACHE_TTL_MS = 15 * 60 * 1000;
+const TRANSFER_CACHE_TTL_MS = 30 * 60 * 1000;
 
-interface CachedTransferEnvelope {
-  savedAt: number;
+interface CachedTransferData {
   listings: TransferListing[];
   savedIds: string[];
   contactRequests: Record<string, ContactRequestRecord>;
@@ -45,38 +50,14 @@ interface CachedTransferEnvelope {
   blockedUsers: BlockedUserRecord[];
 }
 
-function readTransferCache(uid: string): CachedTransferEnvelope | null {
-  try {
-    const raw = window.localStorage.getItem(`${TRANSFER_CACHE_PREFIX}${uid}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedTransferEnvelope>;
-    if (typeof parsed.savedAt === 'number' && Array.isArray(parsed.listings)) {
-      return {
-        savedAt: parsed.savedAt,
-        listings: parsed.listings as TransferListing[],
-        savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : [],
-        contactRequests: parsed.contactRequests ?? {},
-        incomingRequests: Array.isArray(parsed.incomingRequests) ? parsed.incomingRequests : [],
-        blockedUsers: Array.isArray(parsed.blockedUsers) ? parsed.blockedUsers : [],
-      };
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return null;
+function readTransferCache(uid: string): { data: CachedTransferData; fresh: boolean } | null {
+  const hit = readUltraCache<CachedTransferData>(`transfer_${uid}`);
+  if (!hit || !hit.value || !Array.isArray(hit.value.listings)) return null;
+  return { data: hit.value, fresh: hit.fresh };
 }
 
-function writeTransferCache(uid: string, data: Omit<CachedTransferEnvelope, 'savedAt'>) {
-  try {
-    // Strip own phone/email only stays in memory or minimal safe cache
-    const payload: CachedTransferEnvelope = {
-      savedAt: Date.now(),
-      ...data,
-    };
-    window.localStorage.setItem(`${TRANSFER_CACHE_PREFIX}${uid}`, JSON.stringify(payload));
-  } catch {
-    // Ignore quota errors
-  }
+function writeTransferCache(uid: string, data: CachedTransferData) {
+  writeUltraCache(`transfer_${uid}`, data, TRANSFER_CACHE_TTL_MS);
 }
 
 function readLocalDismissed(): string[] {
@@ -178,21 +159,27 @@ export function useTransferStore() {
       return;
     }
 
-    const cached = readTransferCache(user.uid);
+    const cachedHit = readTransferCache(user.uid);
+    const cached = cachedHit?.data ?? null;
     if (cached) {
       setListings(cached.listings);
       setSavedIds(cached.savedIds);
       setContactRequests(cached.contactRequests);
       setIncomingRequests(cached.incomingRequests);
       setBlockedUsers(cached.blockedUsers);
-      if (!force && Date.now() - cached.savedAt < TRANSFER_CACHE_TTL_MS) {
+      if (!force && cachedHit?.fresh) {
         return;
       }
     }
 
+    if (!force && isInQuotaCooldown()) {
+      setQuotaExceeded(true);
+      return;
+    }
+
     setLoading(true);
     try {
-      // Load each query independently so a single auxiliary query failure never hides all listings
+      // Deduplicate in-flight loads + slim query limits to protect Firestore free daily quota
       const [
         mineRes,
         activeRes,
@@ -201,51 +188,53 @@ export function useTransferStore() {
         sentReqRes,
         receivedReqRes,
         blockedRes,
-      ] = await Promise.allSettled([
-        getDocs(
-          query(
-            collection(db, 'transfer_listings'),
-            where('ownerId', '==', user.uid),
-            limit(20)
-          )
-        ),
-        getDocs(
-          query(
-            collection(db, 'transfer_listings'),
-            where('isHidden', '==', false),
-            limit(150)
-          )
-        ),
-        getDocs(
-          query(
-            collection(db, 'transfer_contacts'),
-            where('ownerId', '==', user.uid),
-            limit(20)
-          )
-        ),
-        getDoc(doc(db, 'users', user.uid)),
-        getDocs(
-          query(
-            collection(db, 'contact_requests'),
-            where('senderId', '==', user.uid),
-            limit(50)
-          )
-        ),
-        getDocs(
-          query(
-            collection(db, 'contact_requests'),
-            where('recipientId', '==', user.uid),
-            limit(50)
-          )
-        ),
-        getDocs(
-          query(
-            collection(db, 'blocked_users'),
-            where('ownerId', '==', user.uid),
-            limit(100)
-          )
-        ),
-      ]);
+      ] = await dedupeInFlight(`transfer_load_${user.uid}`, () =>
+        Promise.allSettled([
+          getDocs(
+            query(
+              collection(db, 'transfer_listings'),
+              where('ownerId', '==', user.uid),
+              limit(15)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'transfer_listings'),
+              where('isHidden', '==', false),
+              limit(100)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'transfer_contacts'),
+              where('ownerId', '==', user.uid),
+              limit(15)
+            )
+          ),
+          getDoc(doc(db, 'users', user.uid)),
+          getDocs(
+            query(
+              collection(db, 'contact_requests'),
+              where('senderId', '==', user.uid),
+              limit(30)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'contact_requests'),
+              where('recipientId', '==', user.uid),
+              limit(30)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'blocked_users'),
+              where('ownerId', '==', user.uid),
+              limit(50)
+            )
+          ),
+        ])
+      );
 
       const rejectedReasons = [
         mineRes,
@@ -259,6 +248,7 @@ export function useTransferStore() {
         .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
         .map((r) => r.reason);
       const hitQuota = rejectedReasons.some((reason) => isQuotaExceededError(reason));
+      if (hitQuota) markQuotaCooldown();
       setQuotaExceeded(hitQuota);
 
       if (mineRes.status === 'rejected' && !isQuotaExceededError(mineRes.reason)) {
