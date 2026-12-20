@@ -277,6 +277,58 @@ service cloud.firestore {
       );
     }
 
+    function isValidTransferAgreement(data) {
+      return data.keys().hasAll([
+          'participants', 'uidA', 'uidB', 'nameA', 'nameB',
+          'stage', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'participants', 'uidA', 'uidB', 'nameA', 'nameB',
+          'stage', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.participants is list && data.participants.size() == 2
+        && data.participants[0] is string && data.participants[1] is string
+        && isValidId(data.uidA) && isValidId(data.uidB) && data.uidA != data.uidB
+        && data.uidA in data.participants && data.uidB in data.participants
+        && data.nameA is string && data.nameA.size() >= 1 && data.nameA.size() <= 120
+        && data.nameB is string && data.nameB.size() >= 1 && data.nameB.size() <= 120
+        && data.stage in ['talking', 'school_consent', 'palika_edcu', 'completed']
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserReport(data) {
+      return data.keys().hasAll([
+          'reporterId', 'reportedUserId', 'reportedName',
+          'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterId', 'reportedUserId', 'reportedListingId', 'reportedName',
+          'reason', 'details', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.reporterId)
+        && isValidId(data.reportedUserId)
+        && data.reporterId != data.reportedUserId
+        && isOptionalString(data, 'reportedListingId', 128)
+        && data.reportedName is string && data.reportedName.size() >= 1 && data.reportedName.size() <= 120
+        && data.reason in ['fake_profile', 'wrong_info', 'spam', 'harassment']
+        && isOptionalString(data, 'details', 500)
+        && data.status in ['open', 'reviewed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockedUser(data) {
+      return data.keys().hasAll(['ownerId', 'blockedUserId', 'blockedName', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'blockedUserId', 'blockedName', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidId(data.blockedUserId)
+        && data.ownerId != data.blockedUserId
+        && data.blockedName is string && data.blockedName.size() >= 1 && data.blockedName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // /admins/{userId} — Read-only RBAC registry (clients cannot self-assign)
     // -------------------------------------------------------------------------
@@ -585,6 +637,78 @@ service cloud.firestore {
         allow delete: if isVerified() && isValidId(callId) && isValidId(candidateId)
           && (existing().senderId == request.auth.uid || isAdmin());
       }
+    }
+
+    // -------------------------------------------------------------------------
+    // /transfer_agreements/{agreementId} — Shared 4-step mutual transfer tracker
+    // -------------------------------------------------------------------------
+    match /transfer_agreements/{agreementId} {
+      allow get: if isSignedIn() && isValidId(agreementId)
+        && (isAdmin() || request.auth.uid == existing().uidA || request.auth.uid == existing().uidB);
+      allow list: if isSignedIn()
+        && (isAdmin() || request.auth.uid in resource.data.participants);
+      allow create: if isVerified() && isValidId(agreementId)
+        && isValidTransferAgreement(incoming())
+        && (request.auth.uid == incoming().uidA || request.auth.uid == incoming().uidB)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(agreementId)
+        && isValidTransferAgreement(incoming())
+        && incoming().uidA == existing().uidA
+        && incoming().uidB == existing().uidB
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().stage != 'completed' &&
+            (request.auth.uid == existing().uidA || request.auth.uid == existing().uidB) &&
+            incoming().updatedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(agreementId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /user_reports/{reportId} — Profile reports reviewed by admins only
+    // -------------------------------------------------------------------------
+    match /user_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId)
+        && (isAdmin() || existing().reporterId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidUserReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(reportId)
+        && isValidUserReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().reportedUserId == existing().reportedUserId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /blocked_users/{blockId} — Private per-user blocked teacher list
+    // -------------------------------------------------------------------------
+    match /blocked_users/{blockId} {
+      allow get: if isSignedIn() && isValidId(blockId)
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(blockId)
+        && isValidBlockedUser(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(blockId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
     }
   }
 }

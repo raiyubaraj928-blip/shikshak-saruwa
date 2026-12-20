@@ -17,13 +17,17 @@ import { useAuth } from '../components/AuthProvider';
 import {
   db,
   handleFirestoreError,
+  makeChatId,
   makeSafeDocId,
   OperationType,
 } from '../lib/firebase';
 import type {
+  BlockedUserRecord,
   ContactRequestRecord,
+  IncomingContactRequestRecord,
   LocationEntry,
   MatchNotification,
+  ReportReason,
   TransferListing,
 } from '../types';
 
@@ -98,6 +102,8 @@ export function useTransferStore() {
   const [loading, setLoading] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [contactRequests, setContactRequests] = useState<Record<string, ContactRequestRecord>>({});
+  const [incomingRequests, setIncomingRequests] = useState<IncomingContactRequestRecord[]>([]);
+  const [blockedUsers, setBlockedUsers] = useState<BlockedUserRecord[]>([]);
   const [notifications, setNotifications] = useState<MatchNotification[]>([]);
   const [dismissedNotificationIds, setDismissedNotificationIds] =
     useState<string[]>(readLocalDismissed);
@@ -118,6 +124,8 @@ export function useTransferStore() {
       setListings([]);
       setSavedIds([]);
       setContactRequests({});
+      setIncomingRequests([]);
+      setBlockedUsers([]);
       setNotifications([]);
       return;
     }
@@ -125,7 +133,7 @@ export function useTransferStore() {
     setLoading(true);
     try {
       // 1. Load own listings + active matching pool (zero composite index needed)
-      const [mineSnap, activeSnap, contactsSnap, profileSnap, sentReqSnap] =
+      const [mineSnap, activeSnap, contactsSnap, profileSnap, sentReqSnap, receivedReqSnap, blockedSnap] =
         await Promise.all([
           getDocs(
             query(
@@ -154,6 +162,20 @@ export function useTransferStore() {
               collection(db, 'contact_requests'),
               where('senderId', '==', user.uid),
               limit(50)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'contact_requests'),
+              where('recipientId', '==', user.uid),
+              limit(50)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'blocked_users'),
+              where('ownerId', '==', user.uid),
+              limit(100)
             )
           ),
         ]);
@@ -211,6 +233,39 @@ export function useTransferStore() {
         };
       });
       setContactRequests(reqMap);
+
+      const loadedIncoming: IncomingContactRequestRecord[] = receivedReqSnap.docs.map((d) => {
+        const data = d.data();
+        return {
+          requestId: d.id,
+          senderId: String(data.senderId ?? ''),
+          senderListingId: String(data.senderListingId ?? ''),
+          recipientListingId: String(data.recipientListingId ?? ''),
+          senderName: String(data.senderName ?? 'शिक्षक'),
+          senderPhone: data.senderPhone ? String(data.senderPhone) : undefined,
+          note: String(data.note ?? ''),
+          status:
+            data.status === 'accepted'
+              ? 'accepted'
+              : data.status === 'declined'
+              ? 'declined'
+              : 'pending',
+          requestedAt: data.createdAt?.toDate
+            ? data.createdAt.toDate().toISOString().split('T')[0]
+            : '',
+        };
+      });
+      setIncomingRequests(loadedIncoming);
+
+      const loadedBlocked: BlockedUserRecord[] = blockedSnap.docs.map((d) => {
+        const data = d.data();
+        return {
+          blockId: d.id,
+          blockedUserId: String(data.blockedUserId ?? ''),
+          blockedName: String(data.blockedName ?? 'शिक्षक'),
+        };
+      });
+      setBlockedUsers(loadedBlocked);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'transfer_listings');
     } finally {
@@ -490,6 +545,105 @@ export function useTransferStore() {
     [user, contactRequests]
   );
 
+  const respondToContactRequest = useCallback(
+    async (requestId: string, recipientListingId: string, decision: 'accepted' | 'declined') => {
+      if (!user) return;
+      const myListing = listings.find((l) => l.id === recipientListingId && l.isMine);
+      const path = `contact_requests/${requestId}`;
+      try {
+        const payload: Record<string, unknown> = {
+          status: decision,
+          updatedAt: serverTimestamp(),
+        };
+        if (decision === 'accepted' && myListing?.phone) {
+          payload.recipientPhone = myListing.phone.slice(0, 20);
+        }
+        await updateDoc(doc(db, 'contact_requests', requestId), payload);
+        setIncomingRequests((prev) =>
+          prev.map((r) => (r.requestId === requestId ? { ...r, status: decision } : r))
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [user, listings]
+  );
+
+  const blockUser = useCallback(
+    async (blockedUserId: string, blockedName: string) => {
+      if (!user || !blockedUserId || blockedUserId === user.uid) return;
+      const blockId = makeChatId(user.uid, blockedUserId);
+      const path = `blocked_users/${blockId}`;
+      try {
+        await setDoc(doc(db, 'blocked_users', blockId), {
+          ownerId: user.uid,
+          blockedUserId,
+          blockedName: (blockedName || 'शिक्षक').slice(0, 120),
+          createdAt: serverTimestamp(),
+        });
+        setBlockedUsers((prev) =>
+          prev.some((b) => b.blockedUserId === blockedUserId)
+            ? prev
+            : [...prev, { blockId, blockedUserId, blockedName: blockedName || 'शिक्षक' }]
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      }
+    },
+    [user]
+  );
+
+  const unblockUser = useCallback(
+    async (blockedUserId: string) => {
+      if (!user) return;
+      const existing = blockedUsers.find((b) => b.blockedUserId === blockedUserId);
+      const blockId = existing?.blockId ?? makeChatId(user.uid, blockedUserId);
+      const path = `blocked_users/${blockId}`;
+      try {
+        await deleteDoc(doc(db, 'blocked_users', blockId));
+        setBlockedUsers((prev) => prev.filter((b) => b.blockedUserId !== blockedUserId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    },
+    [user, blockedUsers]
+  );
+
+  const submitUserReport = useCallback(
+    async (input: {
+      reportedUserId: string;
+      reportedListingId?: string;
+      reportedName: string;
+      reason: ReportReason;
+      details?: string;
+    }) => {
+      if (!user || !input.reportedUserId || input.reportedUserId === user.uid) return;
+      const reportId = makeSafeDocId('urep');
+      const path = `user_reports/${reportId}`;
+      const payload: Record<string, unknown> = {
+        reporterId: user.uid,
+        reportedUserId: input.reportedUserId,
+        reportedName: (input.reportedName || 'शिक्षक').slice(0, 120),
+        reason: input.reason,
+        status: 'open',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (input.reportedListingId) {
+        payload.reportedListingId = input.reportedListingId.slice(0, 128);
+      }
+      if (input.details?.trim()) {
+        payload.details = input.details.trim().slice(0, 500);
+      }
+      try {
+        await setDoc(doc(db, 'user_reports', reportId), payload);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      }
+    },
+    [user]
+  );
+
   const addNotifications = useCallback((incoming: MatchNotification[]) => {
     if (incoming.length === 0) return;
     setNotifications((prev) => {
@@ -525,6 +679,8 @@ export function useTransferStore() {
     loading,
     savedIds,
     contactRequests,
+    incomingRequests,
+    blockedUsers,
     notifications,
     dismissedNotificationIds,
     reloadData,
@@ -535,6 +691,10 @@ export function useTransferStore() {
     toggleSave,
     sendContactRequest,
     cancelContactRequest,
+    respondToContactRequest,
+    blockUser,
+    unblockUser,
+    submitUserReport,
     addNotifications,
     markNotificationRead,
     markAllNotificationsRead,

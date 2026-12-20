@@ -247,6 +247,52 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["callId", "senderId", "role", "candidate", "createdAt"]
+    },
+    "TransferAgreement": {
+      "title": "Mutual Transfer Agreement Tracker",
+      "description": "Shared 4-step mutual transfer progress tracker between two matched teachers.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "description": "Exactly 2 participant UIDs" },
+        "uidA": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uidB": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameA": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nameB": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "stage": { "type": "string", "enum": ["talking", "school_consent", "palika_edcu", "completed"] },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participants", "uidA", "uidB", "nameA", "nameB", "stage", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "UserReport": {
+      "title": "User Profile Report",
+      "description": "Admin-reviewed report against a suspicious or fake transfer profile.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedListingId": { "type": "string", "maxLength": 128 },
+        "reportedName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reason": { "type": "string", "enum": ["fake_profile", "wrong_info", "spam", "harassment"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reportedUserId", "reportedName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "Blocked User Entry",
+      "description": "Private record of a teacher blocked by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "blockedUserId", "blockedName", "createdAt"]
     }
   },
   "firestore": {
@@ -293,6 +339,18 @@
     "/match_calls/{callId}/candidates/{candidateId}": {
       "schema": { "$ref": "#/entities/CallCandidate" },
       "description": "ICE candidates exchanged for WebRTC peer-to-peer connectivity."
+    },
+    "/transfer_agreements/{agreementId}": {
+      "schema": { "$ref": "#/entities/TransferAgreement" },
+      "description": "Shared 4-step mutual transfer status tracker between two matched teachers."
+    },
+    "/user_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "Profile reports submitted by teachers for review inside Admin Dashboard."
+    },
+    "/blocked_users/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Private per-user block list entries."
     }
   }
 }

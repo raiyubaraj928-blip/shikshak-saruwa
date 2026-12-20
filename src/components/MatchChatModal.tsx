@@ -11,7 +11,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { MessageCircle, Phone, Send, Video, X } from 'lucide-react';
+import { ClipboardCheck, Flag, MessageCircle, Phone, Send, Video, X } from 'lucide-react';
 import {
   db,
   handleFirestoreError,
@@ -26,6 +26,8 @@ interface MatchChatModalProps {
   partner: ChatPartner | null;
   onClose: () => void;
   onStartCall: (partner: ChatPartner, callType: CallType) => void;
+  onOpenTracker?: (partner: ChatPartner) => void;
+  onReportBlock?: (partner: ChatPartner) => void;
 }
 
 function formatMessageTime(ms: number): string {
@@ -40,6 +42,8 @@ export function MatchChatModal({
   partner,
   onClose,
   onStartCall,
+  onOpenTracker,
+  onReportBlock,
 }: MatchChatModalProps) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
@@ -213,12 +217,23 @@ export function MatchChatModal({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenTracker && (
+              <button
+                type="button"
+                onClick={() => onOpenTracker(partner)}
+                title="सरुवा प्रक्रिया ट्र्याकर"
+                aria-label="सरुवा प्रक्रिया ट्र्याकर"
+                className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-emerald-300 grid place-items-center transition-colors cursor-pointer"
+              >
+                <ClipboardCheck className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onStartCall(partner, 'audio')}
               title="अडियो कल गर्नुहोस्"
               aria-label="अडियो कल गर्नुहोस्"
-              className="w-9 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white grid place-items-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white grid place-items-center transition-colors cursor-pointer"
             >
               <Phone className="w-4 h-4" />
             </button>
@@ -227,15 +242,26 @@ export function MatchChatModal({
               onClick={() => onStartCall(partner, 'video')}
               title="भिडियो कल गर्नुहोस्"
               aria-label="भिडियो कल गर्नुहोस्"
-              className="w-9 h-9 rounded-lg bg-blue-600 hover:bg-blue-500 text-white grid place-items-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-blue-600 hover:bg-blue-500 text-white grid place-items-center transition-colors cursor-pointer"
             >
               <Video className="w-4 h-4" />
             </button>
+            {onReportBlock && (
+              <button
+                type="button"
+                onClick={() => onReportBlock(partner)}
+                title="रिपोर्ट / ब्लक"
+                aria-label="रिपोर्ट / ब्लक"
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-red-600/80 text-white grid place-items-center transition-colors cursor-pointer"
+              >
+                <Flag className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
               aria-label="बन्द गर्नुहोस्"
-              className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

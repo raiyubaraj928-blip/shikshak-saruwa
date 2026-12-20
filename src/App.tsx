@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   BellRing,
   CheckCircle2,
   EyeOff,
@@ -7,12 +8,15 @@ import {
   LifeBuoy,
   Lock,
   LogIn,
+  MessageCircle,
   Pencil,
+  Phone,
   Plus,
   QrCode,
   ShieldCheck,
   Trash2,
   UserPlus,
+  Video,
   X,
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -21,6 +25,7 @@ import { collection, limit, onSnapshot, query, where } from 'firebase/firestore'
 import { CallModal, type ActiveCallSession } from './components/CallModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CyclicLoopCard } from './components/CyclicLoopCard';
+import { DemandSummaryModal } from './components/DemandSummaryModal';
 import { DetailModal } from './components/DetailModal';
 import { DocumentsModal } from './components/DocumentsModal';
 import { GuideModal } from './components/GuideModal';
@@ -35,8 +40,10 @@ import { NoticeTicker } from './components/NoticeTicker';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PostRequestModal } from './components/PostRequestModal';
 import { QRShareModal } from './components/QRShareModal';
+import { ReportBlockModal, type ReportBlockTarget } from './components/ReportBlockModal';
 import { ShareNoticeModal, type ShareNoticePayload } from './components/ShareNoticeModal';
 import { SupportRequestModal } from './components/SupportRequestModal';
+import { TransferTrackerModal } from './components/TransferTrackerModal';
 import {
   ADMIN_COUNTS,
   formatWardLabel,
@@ -45,14 +52,16 @@ import {
 } from './data/nepalAdminData';
 import { useNoticesStore } from './hooks/useNoticesStore';
 import { useTransferStore } from './hooks/useTransferStore';
-import { db } from './lib/firebase';
+import { db, makeChatId } from './lib/firebase';
 import type {
   ApplicantFourWayLoop,
   ApplicantThreeWayLoop,
   CallType,
   ChatPartner,
   MatchCallRecord,
+  MatchChatSummary,
   MatchNotification,
+  ReportReason,
   SaruwaNotice,
   ToastMessage,
   TransferListing,
@@ -64,7 +73,7 @@ import {
   isMutualMatchBetween,
 } from './utils/matching';
 
-type PortalTab = 'matches' | 'threeWay' | 'fourWay' | 'saved' | 'mine';
+type PortalTab = 'matches' | 'threeWay' | 'fourWay' | 'requests' | 'saved' | 'mine';
 
 export default function App() {
   const { user, signInWithGoogle } = useAuth();
@@ -72,6 +81,8 @@ export default function App() {
     listings,
     savedIds,
     contactRequests,
+    incomingRequests,
+    blockedUsers,
     notifications,
     dismissedNotificationIds,
     addListing,
@@ -81,6 +92,10 @@ export default function App() {
     toggleSave,
     sendContactRequest,
     cancelContactRequest,
+    respondToContactRequest,
+    blockUser,
+    unblockUser,
+    submitUserReport,
     addNotifications,
     markNotificationRead,
     markAllNotificationsRead,
@@ -97,10 +112,29 @@ export default function App() {
   const [supportModalOpen, setSupportModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [demandOpen, setDemandOpen] = useState(false);
   const [activeChatPartner, setActiveChatPartner] = useState<ChatPartner | null>(null);
+  const activeChatRef = useRef<ChatPartner | null>(null);
+  activeChatRef.current = activeChatPartner;
+  const [trackerState, setTrackerState] = useState<{
+    partner: ChatPartner;
+    myListingId: string | null;
+  } | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportBlockTarget | null>(null);
+  const [liveChats, setLiveChats] = useState<MatchChatSummary[]>([]);
+  const [seenChatMap, setSeenChatMap] = useState<Record<string, number>>({});
+  const seenChatMapRef = useRef<Record<string, number>>({});
+  seenChatMapRef.current = seenChatMap;
+  const notifiedChatVersionsRef = useRef<Map<string, number>>(new Map());
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
   const activeCallRef = useRef<ActiveCallSession | null>(null);
   activeCallRef.current = activeCall;
+  const blockedUserIds = useMemo(
+    () => new Set(blockedUsers.map((b) => b.blockedUserId)),
+    [blockedUsers]
+  );
+  const blockedUserIdsRef = useRef<Set<string>>(blockedUserIds);
+  blockedUserIdsRef.current = blockedUserIds;
   const [selectedNotice, setSelectedNotice] = useState<SaruwaNotice | null>(null);
   const [liveNoticeBanner, setLiveNoticeBanner] = useState<SaruwaNotice | null>(null);
   const [docModalState, setDocModalState] = useState<{
@@ -234,7 +268,9 @@ export default function App() {
     const fourWay: ApplicantFourWayLoop[] = [];
     const allowedIds = new Set<string>();
     const allowedList: TransferListing[] = [];
-    const pool = activeListings.filter((item) => !item.isMine);
+    const pool = activeListings.filter(
+      (item) => !item.isMine && !(item.ownerId && blockedUserIds.has(item.ownerId))
+    );
 
     const registerAllowed = (teacher: TransferListing, mine: TransferListing) => {
       if (!mineMap.has(teacher.id)) {
@@ -292,7 +328,7 @@ export default function App() {
       allowedPartnerIds: allowedIds,
       allAllowedPartners: allowedList,
     };
-  }, [activeListings, myActiveListings]);
+  }, [activeListings, myActiveListings, blockedUserIds]);
 
   // Scoped listings allowed for this applicant (own profiles + verified 2/3/4-way loop members only)
   const visibleListingsForApplicant = useMemo(
@@ -439,10 +475,169 @@ export default function App() {
         return;
       }
       setSelectedListingId(null);
+      if (user) {
+        const cid = makeChatId(user.uid, partner.partnerId);
+        const now = Date.now();
+        setSeenChatMap((prev) => {
+          const next = { ...prev, [cid]: now };
+          try {
+            window.localStorage.setItem(`shikshak_chat_seen_${user.uid}`, JSON.stringify(next));
+          } catch {
+            // Ignore
+          }
+          return next;
+        });
+      }
       setActiveChatPartner(partner);
     },
     [user, buildChatPartner, pushToast, handleSignIn]
   );
+
+  const handleOpenChatPartner = useCallback(
+    (partner: ChatPartner) => {
+      if (user) {
+        const cid = makeChatId(user.uid, partner.partnerId);
+        const now = Date.now();
+        setSeenChatMap((prev) => {
+          const next = { ...prev, [cid]: now };
+          try {
+            window.localStorage.setItem(`shikshak_chat_seen_${user.uid}`, JSON.stringify(next));
+          } catch {
+            // Ignore
+          }
+          return next;
+        });
+      }
+      setActiveChatPartner(partner);
+    },
+    [user]
+  );
+
+  const handleOpenTrackerForListing = useCallback(
+    (listing: TransferListing) => {
+      const partner = buildChatPartner(listing);
+      if (!partner) return;
+      const myMatchId =
+        matchedMineByPartnerId.get(listing.id)?.id ?? myActiveListings[0]?.id ?? null;
+      setSelectedListingId(null);
+      setTrackerState({ partner, myListingId: myMatchId });
+    },
+    [buildChatPartner, matchedMineByPartnerId, myActiveListings]
+  );
+
+  const handleOpenTrackerForPartner = useCallback(
+    (partner: ChatPartner) => {
+      setActiveChatPartner(null);
+      setTrackerState({ partner, myListingId: myActiveListings[0]?.id ?? null });
+    },
+    [myActiveListings]
+  );
+
+  const handleReportBlockListing = useCallback((listing: TransferListing) => {
+    if (!listing.ownerId) return;
+    setSelectedListingId(null);
+    setReportTarget({
+      userId: listing.ownerId,
+      listingId: listing.id,
+      name: listing.name,
+    });
+  }, []);
+
+  const handleReportBlockPartner = useCallback((partner: ChatPartner) => {
+    setActiveChatPartner(null);
+    setReportTarget({
+      userId: partner.partnerId,
+      name: partner.partnerName,
+    });
+  }, []);
+
+  // Load saved seen chat timestamps per user
+  useEffect(() => {
+    if (!user) {
+      setSeenChatMap({});
+      setLiveChats([]);
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(`shikshak_chat_seen_${user.uid}`);
+      setSeenChatMap(raw ? (JSON.parse(raw) as Record<string, number>) : {});
+    } catch {
+      setSeenChatMap({});
+    }
+  }, [user]);
+
+  // Real-time chat rooms listener for unread badge & browser alerts (single-field query)
+  useEffect(() => {
+    if (!user) return;
+    const chatsQuery = query(
+      collection(db, 'match_chats'),
+      where('participants', 'array-contains', user.uid),
+      limit(30)
+    );
+    let initialLoad = true;
+    const unsubscribe = onSnapshot(
+      chatsQuery,
+      (snap) => {
+        const list: MatchChatSummary[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              chatId: d.id,
+              uidA: String(data.uidA ?? ''),
+              uidB: String(data.uidB ?? ''),
+              nameA: String(data.nameA ?? 'शिक्षक'),
+              nameB: String(data.nameB ?? 'शिक्षक'),
+              lastMessage: String(data.lastMessage ?? ''),
+              lastSenderId: String(data.lastSenderId ?? ''),
+              updatedAtMs: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0,
+            };
+          })
+          .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+        setLiveChats(list);
+
+        if (!initialLoad) {
+          for (const chat of list) {
+            const otherId = chat.uidA === user.uid ? chat.uidB : chat.uidA;
+            const otherName = chat.uidA === user.uid ? chat.nameB : chat.nameA;
+            if (blockedUserIdsRef.current.has(otherId)) continue;
+            if (!chat.lastMessage || chat.lastSenderId === user.uid) continue;
+            const prevNotified = notifiedChatVersionsRef.current.get(chat.chatId) ?? 0;
+            const seenMs = seenChatMapRef.current[chat.chatId] ?? 0;
+            const isCurrentlyOpen = activeChatRef.current?.partnerId === otherId;
+            if (
+              chat.updatedAtMs > prevNotified &&
+              chat.updatedAtMs > seenMs &&
+              !isCurrentlyOpen
+            ) {
+              notifiedChatVersionsRef.current.set(chat.chatId, chat.updatedAtMs);
+              pushToast(`${otherName}: ${chat.lastMessage.slice(0, 60)}`, 'default');
+              if (
+                typeof window !== 'undefined' &&
+                'Notification' in window &&
+                Notification.permission === 'granted' &&
+                document.hidden
+              ) {
+                try {
+                  new Notification(`नयाँ म्यासेज — ${otherName}`, {
+                    body: chat.lastMessage.slice(0, 120),
+                  });
+                } catch {
+                  // Ignore
+                }
+              }
+            }
+          }
+        } else {
+          list.forEach((c) => notifiedChatVersionsRef.current.set(c.chatId, c.updatedAtMs));
+          initialLoad = false;
+        }
+      },
+      () => {
+        // Ignore transient offline error
+      }
+    );
+    return unsubscribe;
+  }, [user, pushToast]);
 
   const handleStartCallForPartner = useCallback(
     (partner: ChatPartner, callType: CallType) => {
@@ -513,6 +708,7 @@ export default function App() {
           .find(
             (c) =>
               c.status === 'ringing' &&
+              !blockedUserIdsRef.current.has(c.callerId) &&
               c.updatedAtMs > 0 &&
               nowMs - c.updatedAtMs < 90_000
           );
@@ -649,6 +845,26 @@ export default function App() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const visibleIncomingRequests = useMemo(
+    () => incomingRequests.filter((r) => !blockedUserIds.has(r.senderId)),
+    [incomingRequests, blockedUserIds]
+  );
+
+  const pendingIncomingCount = useMemo(
+    () => visibleIncomingRequests.filter((r) => r.status === 'pending').length,
+    [visibleIncomingRequests]
+  );
+
+  const unreadChatCount = useMemo(() => {
+    if (!user) return 0;
+    return liveChats.filter((chat) => {
+      const otherId = chat.uidA === user.uid ? chat.uidB : chat.uidA;
+      if (blockedUserIds.has(otherId)) return false;
+      const seenMs = seenChatMap[chat.chatId] ?? 0;
+      return Boolean(chat.lastMessage) && chat.lastSenderId !== user.uid && chat.updatedAtMs > seenMs;
+    }).length;
+  }, [user, liveChats, seenChatMap, blockedUserIds]);
+
   const tabs: { key: PortalTab; label: string }[] = [
     {
       key: 'matches',
@@ -661,6 +877,10 @@ export default function App() {
     {
       key: 'fourWay',
       label: `४-जना चक्रीय म्याच (${toNepaliDigits(myFourWayLoops.length)})`,
+    },
+    {
+      key: 'requests',
+      label: `आएका अनुरोध (${toNepaliDigits(pendingIncomingCount)})`,
     },
     {
       key: 'saved',
@@ -708,6 +928,7 @@ export default function App() {
         onOpenDocuments={handleOpenDocumentsFromHeader}
         onOpenAdmin={() => setAdminModalOpen(true)}
         onOpenInbox={() => setInboxOpen(true)}
+        unreadChatCount={unreadChatCount}
         onOpenQR={() => setQrModalOpen(true)}
         onJumpToMatcher={() => scrollTo('matcher-section')}
         onJumpToDirectory={() => scrollTo('directory-section')}
@@ -1014,17 +1235,29 @@ export default function App() {
               })}
             </div>
 
-            <p className="text-xs sm:text-sm font-medium text-slate-600 tabular-nums">
-              {activeTab === 'matches'
-                ? `${toNepaliDigits(myMutualMatches.length)} वटा सीधा म्याच`
-                : activeTab === 'threeWay'
-                ? `${toNepaliDigits(myThreeWayLoops.length)} वटा ३-पक्षीय चेन`
-                : activeTab === 'fourWay'
-                ? `${toNepaliDigits(myFourWayLoops.length)} वटा ४-पक्षीय चेन`
-                : activeTab === 'saved'
-                ? `${toNepaliDigits(savedMutualMatches.length)} वटा सुरक्षित म्याच`
-                : `${toNepaliDigits(myListings.length)} वटा मेरा आवेदन`}
-            </p>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setDemandOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-[#172554] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-[#1e3a8a]" />
+                जिल्ला/पालिका माग
+              </button>
+              <p className="text-xs sm:text-sm font-medium text-slate-600 tabular-nums">
+                {activeTab === 'matches'
+                  ? `${toNepaliDigits(myMutualMatches.length)} वटा सीधा म्याच`
+                  : activeTab === 'threeWay'
+                  ? `${toNepaliDigits(myThreeWayLoops.length)} वटा ३-पक्षीय चेन`
+                  : activeTab === 'fourWay'
+                  ? `${toNepaliDigits(myFourWayLoops.length)} वटा ४-पक्षीय चेन`
+                  : activeTab === 'requests'
+                  ? `${toNepaliDigits(visibleIncomingRequests.length)} वटा आएका अनुरोध`
+                  : activeTab === 'saved'
+                  ? `${toNepaliDigits(savedMutualMatches.length)} वटा सुरक्षित म्याच`
+                  : `${toNepaliDigits(myListings.length)} वटा मेरा आवेदन`}
+              </p>
+            </div>
           </div>
 
           {/* State 1: Not signed in OR applicant has NOT submitted their own profile yet */}
@@ -1204,6 +1437,140 @@ export default function App() {
                 ))}
               </div>
             )
+          ) : activeTab === 'requests' ? (
+            visibleIncomingRequests.length === 0 ? (
+              <div className="bg-white border border-dashed border-slate-300 rounded-xl px-6 py-12 text-center space-y-2">
+                <h2 className="text-base font-bold text-[#172554]">
+                  हाल कुनै नयाँ सम्पर्क अनुरोध आएको छैन
+                </h2>
+                <p className="text-xs text-slate-600 max-w-lg mx-auto">
+                  पारस्परिक म्याच भएका अन्य शिक्षकले सम्पर्क अनुरोध पठाएमा यहाँबाट सिधै{' '}
+                  <strong>स्वीकार</strong> वा <strong>अस्वीकार</strong> गर्न सक्नुहुन्छ।
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {visibleIncomingRequests.map((req) => {
+                  const reqPartner: ChatPartner = {
+                    partnerId: req.senderId,
+                    partnerName: req.senderName,
+                    myName:
+                      myActiveListings.find((l) => l.id === req.recipientListingId)?.name ??
+                      myListings[0]?.name ??
+                      user.displayName ??
+                      'शिक्षक',
+                  };
+                  return (
+                    <article
+                      key={req.requestId}
+                      className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-bold text-slate-900">
+                            {req.senderName}
+                          </h3>
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                              req.status === 'accepted'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : req.status === 'declined'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {req.status === 'accepted'
+                              ? 'स्वीकृत'
+                              : req.status === 'declined'
+                              ? 'अस्वीकृत'
+                              : 'प्रतीक्षारत'}
+                          </span>
+                          {req.requestedAt && (
+                            <span className="text-[11px] text-slate-400">{req.requestedAt}</span>
+                          )}
+                        </div>
+                        {req.note && (
+                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                            {req.note}
+                          </p>
+                        )}
+                        {req.status === 'accepted' && req.senderPhone && (
+                          <p className="text-xs font-bold text-emerald-800 tabular-nums">
+                            सम्पर्क नम्बर: {req.senderPhone}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {req.status === 'pending' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void respondToContactRequest(
+                                  req.requestId,
+                                  req.recipientListingId,
+                                  'accepted'
+                                ).then(() => {
+                                  pushToast('सम्पर्क अनुरोध स्वीकार गरियो!', 'success');
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              स्वीकार गर्नुहोस्
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void respondToContactRequest(
+                                  req.requestId,
+                                  req.recipientListingId,
+                                  'declined'
+                                ).then(() => {
+                                  pushToast('सम्पर्क अनुरोध अस्वीकार गरियो।');
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              अस्वीकार
+                            </button>
+                          </>
+                        ) : req.status === 'accepted' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenChatPartner(reqPartner)}
+                              className="inline-flex items-center gap-1 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              च्याट
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStartCallForPartner(reqPartner, 'audio')}
+                              className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
+                            >
+                              <Phone className="w-3.5 h-3.5" />
+                              अडियो
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStartCallForPartner(reqPartner, 'video')}
+                              className="inline-flex items-center gap-1 bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
+                            >
+                              <Video className="w-3.5 h-3.5" />
+                              भिडियो
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )
           ) : activeTab === 'saved' && savedMutualMatches.length === 0 ? (
             <div className="bg-white border border-dashed border-slate-300 rounded-xl px-6 py-10 text-center space-y-2">
               <h2 className="text-base font-bold text-slate-900">
@@ -1240,6 +1607,8 @@ export default function App() {
                     onOpenDocuments={isMutual ? handleOpenDocumentsForPartner : undefined}
                     onStartChat={isMutual ? handleStartChatForListing : undefined}
                     onStartCall={isMutual ? handleStartCallForListing : undefined}
+                    onOpenTracker={isMutual ? handleOpenTrackerForListing : undefined}
+                    onReportBlock={!item.isMine && item.ownerId ? handleReportBlockListing : undefined}
                     onRequestDelete={handleRequestDeleteOwn}
                   />
                 );
@@ -1374,6 +1743,12 @@ export default function App() {
         }}
         onStartChat={isSelectedContactUnlocked ? handleStartChatForListing : undefined}
         onStartCall={isSelectedContactUnlocked ? handleStartCallForListing : undefined}
+        onOpenTracker={isSelectedContactUnlocked ? handleOpenTrackerForListing : undefined}
+        onReportBlock={
+          selectedListing && !selectedListing.isMine && selectedListing.ownerId
+            ? handleReportBlockListing
+            : undefined
+        }
         onClose={() => setSelectedListingId(null)}
         onCopied={() => pushToast('सन्देश क्लिपबोर्डमा कपी भयो!', 'success')}
       />
@@ -1428,15 +1803,50 @@ export default function App() {
 
       <MatchInboxModal
         isOpen={inboxOpen}
+        chats={liveChats}
+        seenChatMap={seenChatMap}
+        blockedUserIds={blockedUserIds}
         onClose={() => setInboxOpen(false)}
-        onOpenChat={(partner) => setActiveChatPartner(partner)}
+        onOpenChat={handleOpenChatPartner}
         onStartCall={handleStartCallForPartner}
+        onToast={pushToast}
       />
 
       <MatchChatModal
         partner={activeChatPartner}
         onClose={() => setActiveChatPartner(null)}
         onStartCall={handleStartCallForPartner}
+        onOpenTracker={handleOpenTrackerForPartner}
+        onReportBlock={handleReportBlockPartner}
+      />
+
+      <TransferTrackerModal
+        partner={trackerState?.partner ?? null}
+        myListingId={trackerState?.myListingId ?? null}
+        onClose={() => setTrackerState(null)}
+        onCompletedHideOwn={(listingId) => {
+          void toggleListingHidden(listingId);
+        }}
+        onToast={pushToast}
+      />
+
+      <DemandSummaryModal
+        isOpen={demandOpen}
+        listings={listings}
+        onClose={() => setDemandOpen(false)}
+      />
+
+      <ReportBlockModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onSubmitReport={async (input) => {
+          await submitUserReport(input);
+          pushToast('रिपोर्ट सञ्चालक कक्षमा पठाइयो। धन्यवाद!', 'success');
+        }}
+        onBlockUser={async (uid, name) => {
+          await blockUser(uid, name);
+          pushToast(`${name} लाई ब्लक गरियो।`, 'warning');
+        }}
       />
 
       <CallModal

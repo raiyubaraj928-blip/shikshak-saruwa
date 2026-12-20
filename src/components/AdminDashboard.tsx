@@ -21,7 +21,12 @@ import {
 } from 'firebase/firestore';
 import { toNepaliDigits } from '../data/nepalAdminData';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import type { SaruwaNotice, SupportRequestRecord, TransferListing } from '../types';
+import type {
+  SaruwaNotice,
+  SupportRequestRecord,
+  TransferListing,
+  UserReportRecord,
+} from '../types';
 import { isMutualMatchBetween } from '../utils/matching';
 import { useAuth } from './AuthProvider';
 
@@ -44,6 +49,7 @@ export function AdminDashboard({
   const [loading, setLoading] = useState(false);
   const [allListings, setAllListings] = useState<TransferListing[]>([]);
   const [supportRequests, setSupportRequests] = useState<SupportRequestRecord[]>([]);
+  const [userReports, setUserReports] = useState<UserReportRecord[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadAdminData = useCallback(async () => {
@@ -95,6 +101,28 @@ export function AdminDashboard({
         };
       });
       setSupportRequests(loadedSupport);
+
+      const reportsSnap = await getDocs(query(collection(db, 'user_reports'), limit(100)));
+      const loadedReports: UserReportRecord[] = reportsSnap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          reporterId: String(data.reporterId ?? ''),
+          reportedUserId: String(data.reportedUserId ?? ''),
+          reportedListingId: data.reportedListingId ? String(data.reportedListingId) : undefined,
+          reportedName: String(data.reportedName ?? 'शिक्षक'),
+          reason:
+            data.reason === 'wrong_info' || data.reason === 'spam' || data.reason === 'harassment'
+              ? data.reason
+              : 'fake_profile',
+          details: data.details ? String(data.details) : undefined,
+          status: data.status === 'reviewed' ? 'reviewed' : 'open',
+          createdAtLabel: data.createdAt?.toDate
+            ? data.createdAt.toDate().toISOString().split('T')[0]
+            : '',
+        };
+      });
+      setUserReports(loadedReports);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'admin_dashboard');
     } finally {
@@ -168,6 +196,25 @@ export function AdminDashboard({
       onToast('सूचना सफलतापूर्वक हटाइयो।', 'success');
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMarkReportReviewed = async (report: UserReportRecord) => {
+    setBusyId(report.id);
+    const path = `user_reports/${report.id}`;
+    try {
+      await updateDoc(doc(db, 'user_reports', report.id), {
+        status: 'reviewed',
+        updatedAt: serverTimestamp(),
+      });
+      setUserReports((prev) =>
+        prev.map((r) => (r.id === report.id ? { ...r, status: 'reviewed' } : r))
+      );
+      onToast('प्रोफाइल रिपोर्ट समीक्षा सम्पन्न भयो।', 'success');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
     } finally {
       setBusyId(null);
     }
@@ -323,6 +370,64 @@ export function AdminDashboard({
                         className="shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
                       >
                         समाधान चिन्ह
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Reported Profiles */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-bold text-[#172554]">रिपोर्ट गरिएका प्रोफाइलहरू</h3>
+            {userReports.length === 0 ? (
+              <p className="text-xs text-slate-500">हाल कुनै प्रोफाइल रिपोर्ट आएको छैन।</p>
+            ) : (
+              <div className="space-y-2.5">
+                {userReports.map((rep) => (
+                  <div
+                    key={rep.id}
+                    className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-sm font-bold text-slate-900">
+                        {rep.reportedName}{' '}
+                        <span
+                          className={`ml-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                            rep.status === 'reviewed'
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'bg-red-50 text-[#b91c1c]'
+                          }`}
+                        >
+                          {rep.status === 'reviewed' ? 'समीक्षा सम्पन्न' : 'बाँकी'}
+                        </span>
+                      </p>
+                      <p className="text-xs text-slate-700">
+                        कारण:{' '}
+                        <strong>
+                          {rep.reason === 'fake_profile'
+                            ? 'नक्कली / फर्जी प्रोफाइल'
+                            : rep.reason === 'wrong_info'
+                            ? 'गलत विवरण'
+                            : rep.reason === 'spam'
+                            ? 'स्प्याम / विज्ञापन'
+                            : 'दुर्व्यवहार'}
+                        </strong>
+                        {rep.details ? ` — ${rep.details}` : ''}
+                      </p>
+                      {rep.createdAtLabel && (
+                        <p className="text-[11px] text-slate-500">{rep.createdAtLabel}</p>
+                      )}
+                    </div>
+                    {rep.status === 'open' && (
+                      <button
+                        type="button"
+                        disabled={busyId === rep.id}
+                        onClick={() => void handleMarkReportReviewed(rep)}
+                        className="shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+                      >
+                        समीक्षा सम्पन्न
                       </button>
                     )}
                   </div>

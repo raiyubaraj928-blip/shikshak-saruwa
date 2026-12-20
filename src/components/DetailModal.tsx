@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   FileText,
+  Flag,
   Lock,
   Mail,
   MessageCircle,
@@ -30,6 +32,8 @@ interface DetailModalProps {
   onOpenDocuments: (listing: TransferListing, partner: TransferListing | null) => void;
   onStartChat?: (listing: TransferListing) => void;
   onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
+  onOpenTracker?: (listing: TransferListing) => void;
+  onReportBlock?: (listing: TransferListing) => void;
   onClose: () => void;
   onCopied: () => void;
 }
@@ -46,6 +50,8 @@ export function DetailModal({
   onOpenDocuments,
   onStartChat,
   onStartCall,
+  onOpenTracker,
+  onReportBlock,
   onClose,
   onCopied,
 }: DetailModalProps) {
@@ -325,6 +331,26 @@ export function DetailModal({
                         भिडियो कल
                       </button>
                     </>
+                  )}
+                  {onOpenTracker && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenTracker(listing)}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      प्रक्रिया ट्र्याकर
+                    </button>
+                  )}
+                  {onReportBlock && (
+                    <button
+                      type="button"
+                      onClick={() => onReportBlock(listing)}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      रिपोर्ट / ब्लक
+                    </button>
                   )}
                 </div>
               )}

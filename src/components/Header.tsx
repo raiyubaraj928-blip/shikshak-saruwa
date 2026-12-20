@@ -18,6 +18,7 @@ interface HeaderProps {
   onOpenDocuments: () => void;
   onOpenAdmin?: () => void;
   onOpenInbox?: () => void;
+  unreadChatCount?: number;
   onOpenQR?: () => void;
   onJumpToMatcher: () => void;
   onJumpToDirectory: () => void;
@@ -39,6 +40,7 @@ export function Header({
   onOpenDocuments,
   onOpenAdmin,
   onOpenInbox,
+  unreadChatCount = 0,
   onOpenQR,
   onJumpToMatcher,
   onJumpToDirectory,
@@ -121,9 +123,14 @@ export function Header({
               onClick={onOpenInbox}
               title="च्याट / कल"
               aria-label="च्याट / कल"
-              className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
+              className="relative w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
             >
               <MessageCircle className="w-[18px] h-[18px]" />
+              {unreadChatCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#c8102e] border border-[#172554] text-white text-[10px] font-bold leading-none grid place-items-center tabular-nums">
+                  {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                </span>
+              )}
             </button>
           )}
           {onOpenQR && (

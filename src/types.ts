@@ -214,6 +214,40 @@ export interface MatchCallRecord {
   updatedAtMs: number;
 }
 
+export interface IncomingContactRequestRecord {
+  requestId: string;
+  senderId: string;
+  senderListingId: string;
+  recipientListingId: string;
+  senderName: string;
+  senderPhone?: string;
+  note: string;
+  status: 'pending' | 'accepted' | 'declined';
+  requestedAt: string;
+}
+
+export type AgreementStage = 'talking' | 'school_consent' | 'palika_edcu' | 'completed';
+
+export type ReportReason = 'fake_profile' | 'wrong_info' | 'spam' | 'harassment';
+
+export interface UserReportRecord {
+  id: string;
+  reporterId: string;
+  reportedUserId: string;
+  reportedListingId?: string;
+  reportedName: string;
+  reason: ReportReason;
+  details?: string;
+  status: 'open' | 'reviewed';
+  createdAtLabel: string;
+}
+
+export interface BlockedUserRecord {
+  blockId: string;
+  blockedUserId: string;
+  blockedName: string;
+}
+
 
 
 

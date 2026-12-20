@@ -2,8 +2,10 @@ import {
   ArrowRight,
   Bookmark,
   CheckCircle2,
+  ClipboardCheck,
   EyeOff,
   FileText,
+  Flag,
   Info,
   MessageCircle,
   Pencil,
@@ -31,6 +33,8 @@ interface ListingCardProps {
   onOpenDocuments?: (listing: TransferListing) => void;
   onStartChat?: (listing: TransferListing) => void;
   onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
+  onOpenTracker?: (listing: TransferListing) => void;
+  onReportBlock?: (listing: TransferListing) => void;
   onRequestDelete: (listing: TransferListing) => void;
 }
 
@@ -49,6 +53,8 @@ export function ListingCard({
   onOpenDocuments,
   onStartChat,
   onStartCall,
+  onOpenTracker,
+  onReportBlock,
   onRequestDelete,
 }: ListingCardProps) {
   const borderClass = listing.isHidden
@@ -267,6 +273,27 @@ export function ListingCard({
               >
                 <FileText className="w-3.5 h-3.5" />
                 अनुसूची–१७ / सहमति पत्र
+              </button>
+            )}
+            {listing.ownerId && onOpenTracker && (
+              <button
+                type="button"
+                onClick={() => onOpenTracker(listing)}
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                प्रक्रिया ट्र्याकर
+              </button>
+            )}
+            {listing.ownerId && onReportBlock && (
+              <button
+                type="button"
+                onClick={() => onReportBlock(listing)}
+                title="रिपोर्ट / ब्लक"
+                className="inline-flex items-center gap-1 bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-semibold px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                रिपोर्ट/ब्लक
               </button>
             )}
           </div>
