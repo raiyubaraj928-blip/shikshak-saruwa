@@ -1,4 +1,4 @@
-import { ArrowLeftRight, LogIn, LogOut, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowLeftRight, LogIn, LogOut, Plus, QrCode, ShieldCheck } from 'lucide-react';
 import type { MatchNotification, SaruwaNotice, TransferListing } from '../types';
 import { useAuth } from './AuthProvider';
 import { NotificationBell } from './NotificationBell';
@@ -17,6 +17,7 @@ interface HeaderProps {
   onOpenGuide: () => void;
   onOpenDocuments: () => void;
   onOpenAdmin?: () => void;
+  onOpenQR?: () => void;
   onJumpToMatcher: () => void;
   onJumpToDirectory: () => void;
   onJumpToNotices?: () => void;
@@ -36,6 +37,7 @@ export function Header({
   onOpenGuide,
   onOpenDocuments,
   onOpenAdmin,
+  onOpenQR,
   onJumpToMatcher,
   onJumpToDirectory,
   onJumpToNotices,
@@ -111,6 +113,17 @@ export function Header({
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onOpenQR && (
+            <button
+              type="button"
+              onClick={onOpenQR}
+              title="Donate Developer"
+              aria-label="Donate Developer"
+              className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
+            >
+              <QrCode className="w-[18px] h-[18px]" />
+            </button>
+          )}
           <PWAInstallButton />
           <NotificationBell
             notifications={notifications}

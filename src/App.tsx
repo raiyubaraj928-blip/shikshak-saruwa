@@ -9,6 +9,7 @@ import {
   LogIn,
   Pencil,
   Plus,
+  QrCode,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -30,6 +31,7 @@ import { NoticeDetailModal } from './components/NoticeDetailModal';
 import { NoticeTicker } from './components/NoticeTicker';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PostRequestModal } from './components/PostRequestModal';
+import { QRShareModal } from './components/QRShareModal';
 import { ShareNoticeModal, type ShareNoticePayload } from './components/ShareNoticeModal';
 import { SupportRequestModal } from './components/SupportRequestModal';
 import {
@@ -89,6 +91,7 @@ export default function App() {
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const [selectedNotice, setSelectedNotice] = useState<SaruwaNotice | null>(null);
   const [liveNoticeBanner, setLiveNoticeBanner] = useState<SaruwaNotice | null>(null);
   const [docModalState, setDocModalState] = useState<{
@@ -565,6 +568,7 @@ export default function App() {
         onOpenGuide={() => setGuideModalOpen(true)}
         onOpenDocuments={handleOpenDocumentsFromHeader}
         onOpenAdmin={() => setAdminModalOpen(true)}
+        onOpenQR={() => setQrModalOpen(true)}
         onJumpToMatcher={() => scrollTo('matcher-section')}
         onJumpToDirectory={() => scrollTo('directory-section')}
         onJumpToNotices={() => scrollTo('notices-section')}
@@ -1149,21 +1153,31 @@ export default function App() {
             सुरक्षित सरुवा प्लेटफर्म। यहाँ तपाईंको विवरणसँग १००% पारस्परिक म्याच भएका शिक्षकहरू मात्र
             देखिन्छन्।
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (!user) {
-                pushToast('सहायता अनुरोध पठाउन पहिले Google लगइन गर्नुहोस्।', 'warning');
-                void handleSignIn();
-                return;
-              }
-              setSupportModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <LifeBuoy className="w-3.5 h-3.5 text-[#c8102e]" />
-            सहायता अनुरोध पठाउनुहोस्
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setQrModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-[#172554] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5 text-[#1e3a8a]" />
+              Donate Developer
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!user) {
+                  pushToast('सहायता अनुरोध पठाउन पहिले Google लगइन गर्नुहोस्।', 'warning');
+                  void handleSignIn();
+                  return;
+                }
+                setSupportModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <LifeBuoy className="w-3.5 h-3.5 text-[#c8102e]" />
+              सहायता अनुरोध पठाउनुहोस्
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -1280,6 +1294,11 @@ export default function App() {
         onClose={() => setAdminModalOpen(false)}
         onNoticeDeleted={removeNoticeLocally}
         onToast={pushToast}
+      />
+
+      <QRShareModal
+        isOpen={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
       />
 
       <OfflineIndicator />
