@@ -1,4 +1,4 @@
-import { ArrowLeftRight, LogIn, LogOut, MessageCircle, Plus, QrCode, ShieldCheck } from 'lucide-react';
+import { LogIn, LogOut, MessageCircle, Plus, QrCode, ShieldCheck } from 'lucide-react';
 import type { MatchNotification, SaruwaNotice, TransferListing } from '../types';
 import { useAuth } from './AuthProvider';
 import { NotificationBell } from './NotificationBell';
@@ -50,18 +50,17 @@ export function Header({
   const { user, isAdmin, signingIn, signOutUser } = useAuth();
 
   return (
-    <header className="sticky top-0 z-40 bg-[#172554] text-white border-b-2 border-[#c8102e]">
+    <header className="sticky top-0 z-40 bg-[#172554]/95 backdrop-blur-md text-white shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
         <a
           href="#top"
           className="flex items-center gap-2.5 text-white font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-md"
         >
-          <span
-            aria-hidden="true"
-            className="w-8 h-8 rounded-md bg-[#c8102e] grid place-items-center shrink-0"
-          >
-            <ArrowLeftRight className="w-4 h-4 text-white" strokeWidth={2.4} />
-          </span>
+          <img
+            src="/pwa-192x192.png"
+            alt=""
+            className="w-9 h-9 rounded-lg object-cover shadow-sm ring-1 ring-white/30 shrink-0"
+          />
           <span className="hidden sm:inline">शिक्षक पारस्परिक सरुवा सहजीकरण</span>
           <span className="sm:hidden">शिक्षक सरुवा</span>
         </a>
@@ -200,6 +199,10 @@ export function Header({
           </button>
         </div>
       </div>
+      <div
+        aria-hidden="true"
+        className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-sky-400 to-fuchsia-500"
+      />
     </header>
   );
 }

@@ -15,13 +15,57 @@
   }
 
   body {
-    background-color: #f4f6f9;
+    background-color: #ecfeff;
     color: #0f172a;
     overflow-x: hidden;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes saruwa-bg-shift {
+  0% {
+    background-position: 0% 50%;
+    background-color: #e0f2fe;
+  }
+  25% {
+    background-position: 50% 0%;
+    background-color: #dcfce7;
+  }
+  50% {
+    background-position: 100% 50%;
+    background-color: #f3e8ff;
+  }
+  75% {
+    background-position: 50% 100%;
+    background-color: #ffedd5;
+  }
+  100% {
+    background-position: 0% 50%;
+    background-color: #e0f2fe;
+  }
+}
+
+.animated-portal-bg {
+  background-image: linear-gradient(
+    -45deg,
+    #bae6fd 0%,
+    #a7f3d0 22%,
+    #ddd6fe 44%,
+    #fbcfe8 64%,
+    #fde68a 82%,
+    #99f6e4 100%
+  );
+  background-size: 360% 360%;
+  animation: saruwa-bg-shift 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated-portal-bg {
+    animation: none;
+    background-position: 50% 50%;
   }
 }
 

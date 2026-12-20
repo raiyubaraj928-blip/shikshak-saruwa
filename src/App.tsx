@@ -899,7 +899,7 @@ export default function App() {
   );
 
   return (
-    <div id="top" className="min-h-screen flex flex-col bg-[#f4f6f9] text-slate-900">
+    <div id="top" className="min-h-screen flex flex-col animated-portal-bg text-slate-900">
       <Header
         notifications={scopedNotifications}
         listings={visibleListingsForApplicant}
@@ -1064,7 +1064,7 @@ export default function App() {
         <section
           id="matcher-section"
           aria-label="पारस्परिक म्याच र गोपनीयता नियन्त्रण"
-          className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4"
+          className="bg-white/80 backdrop-blur-md border border-white/70 rounded-xl p-5 sm:p-6 shadow-sm space-y-4"
         >
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div className="space-y-1.5 max-w-3xl">
@@ -1172,7 +1172,7 @@ export default function App() {
         {/* Privacy-Safe KPI Summary Strip */}
         <section
           aria-label="व्यक्तिगत सरुवा तथ्याङ्क"
-          className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200 overflow-hidden"
+          className="grid grid-cols-2 lg:grid-cols-4 bg-white/80 backdrop-blur-md border border-white/70 shadow-sm rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70 overflow-hidden"
         >
           <div className="px-5 py-4">
             <div className="text-xs font-semibold text-slate-500">मेरा सक्रिय आवेदन</div>
@@ -1621,7 +1621,7 @@ export default function App() {
         <section
           id="notices-section"
           aria-label="ताजा सरुवा सूचना तथा समाचार"
-          className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 scroll-mt-20"
+          className="bg-white/80 backdrop-blur-md border border-white/70 shadow-sm rounded-xl p-5 sm:p-6 scroll-mt-20"
         >
           <NoticeBoard
             notices={notices}
@@ -1640,7 +1640,7 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="mt-10 bg-white border-t border-slate-200">
+      <footer className="mt-10 bg-white/75 backdrop-blur-md border-t border-white/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-600">
           <div className="space-y-1">
             <p>
