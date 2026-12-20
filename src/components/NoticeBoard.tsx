@@ -5,7 +5,6 @@ import {
   MapPin,
   Megaphone,
   Plus,
-  User,
   ZoomIn,
 } from 'lucide-react';
 import type { SaruwaNotice } from '../types';
@@ -121,13 +120,6 @@ export function NoticeBoard({
                   <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-3 flex-1">
                     {notice.description}
                   </p>
-
-                  {isCommunityPost && (
-                    <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-600 pt-1">
-                      <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">सेयर गर्ने: {notice.postedByName}</span>
-                    </p>
-                  )}
 
                   <div className="pt-2.5 mt-auto border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">

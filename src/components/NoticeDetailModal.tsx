@@ -8,7 +8,6 @@ import {
   Flag,
   MapPin,
   Share2,
-  User,
   X,
 } from 'lucide-react';
 import type { SaruwaNotice } from '../types';
@@ -113,12 +112,6 @@ export function NoticeDetailModal({
             >
               {notice.title}
             </h2>
-            {notice.postedByName && (
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>सेयर गर्ने: {notice.postedByName}</span>
-              </p>
-            )}
             {notice.sourceName && !notice.postedByName && (
               <p className="text-xs font-medium text-slate-500">
                 स्रोत: {notice.sourceName}

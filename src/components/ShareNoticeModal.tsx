@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ImagePlus, Link2, MapPin, Send, Trash2, User, X } from 'lucide-react';
+import { ImagePlus, Link2, MapPin, Send, Trash2, X } from 'lucide-react';
 import { SHARE_NOTICE_SOURCES } from '../data/sampleNotices';
 import type { NoticeSourceType } from '../types';
 import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
@@ -277,25 +277,6 @@ export function ShareNoticeModal({
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="share-notice-author"
-              className="flex items-center gap-1 text-xs font-bold text-slate-800"
-            >
-              <User className="w-3.5 h-3.5 text-[#1e3a8a]" />
-              सेयर गर्ने शिक्षकको नाम (ऐच्छिक)
-            </label>
-            <input
-              id="share-notice-author"
-              type="text"
-              maxLength={100}
-              value={postedByName}
-              onChange={(e) => setPostedByName(e.target.value)}
-              placeholder="तपाईंको नाम (खाली छोडेमा 'शिक्षक प्रयोगकर्ता' देखिनेछ)"
-              className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/30 focus:border-[#1e3a8a]"
-            />
           </div>
 
           <div className="space-y-1.5">
