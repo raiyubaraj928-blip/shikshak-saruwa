@@ -84,6 +84,8 @@ export function NoticeBoard({
                     <img
                       src={safeImage}
                       alt={notice.title}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                     />
                     <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 bg-slate-950/75 text-white text-[11px] font-semibold px-2 py-1 rounded-md">

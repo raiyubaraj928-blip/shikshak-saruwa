@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BellRing,
@@ -19,31 +19,54 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { AdminDashboard } from './components/AdminDashboard';
 import { useAuth } from './components/AuthProvider';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { CallModal, type ActiveCallSession } from './components/CallModal';
+import type { ActiveCallSession } from './components/CallModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CyclicLoopCard } from './components/CyclicLoopCard';
-import { DemandSummaryModal } from './components/DemandSummaryModal';
 import { DetailModal } from './components/DetailModal';
-import { DocumentsModal } from './components/DocumentsModal';
-import { GuideModal } from './components/GuideModal';
 import { Header } from './components/Header';
 import { ListingCard } from './components/ListingCard';
-import { MatchChatModal } from './components/MatchChatModal';
 import { MatchedToggleSwitch } from './components/MatchedToggleSwitch';
-import { MatchInboxModal } from './components/MatchInboxModal';
 import { NoticeBoard } from './components/NoticeBoard';
 import { NoticeDetailModal } from './components/NoticeDetailModal';
 import { NoticeTicker } from './components/NoticeTicker';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PostRequestModal } from './components/PostRequestModal';
-import { QRShareModal } from './components/QRShareModal';
-import { ReportBlockModal, type ReportBlockTarget } from './components/ReportBlockModal';
+import type { ReportBlockTarget } from './components/ReportBlockModal';
 import { ShareNoticeModal, type ShareNoticePayload } from './components/ShareNoticeModal';
 import { SupportRequestModal } from './components/SupportRequestModal';
-import { TransferTrackerModal } from './components/TransferTrackerModal';
+
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const CallModal = lazy(() =>
+  import('./components/CallModal').then((m) => ({ default: m.CallModal }))
+);
+const DemandSummaryModal = lazy(() =>
+  import('./components/DemandSummaryModal').then((m) => ({ default: m.DemandSummaryModal }))
+);
+const DocumentsModal = lazy(() =>
+  import('./components/DocumentsModal').then((m) => ({ default: m.DocumentsModal }))
+);
+const GuideModal = lazy(() =>
+  import('./components/GuideModal').then((m) => ({ default: m.GuideModal }))
+);
+const MatchChatModal = lazy(() =>
+  import('./components/MatchChatModal').then((m) => ({ default: m.MatchChatModal }))
+);
+const MatchInboxModal = lazy(() =>
+  import('./components/MatchInboxModal').then((m) => ({ default: m.MatchInboxModal }))
+);
+const QRShareModal = lazy(() =>
+  import('./components/QRShareModal').then((m) => ({ default: m.QRShareModal }))
+);
+const ReportBlockModal = lazy(() =>
+  import('./components/ReportBlockModal').then((m) => ({ default: m.ReportBlockModal }))
+);
+const TransferTrackerModal = lazy(() =>
+  import('./components/TransferTrackerModal').then((m) => ({ default: m.TransferTrackerModal }))
+);
 import {
   ADMIN_COUNTS,
   formatWardLabel,
@@ -1770,22 +1793,111 @@ export default function App() {
         onCopied={() => pushToast('सन्देश क्लिपबोर्डमा कपी भयो!', 'success')}
       />
 
-      {/* Scoped PDF generator: only receives applicant's own profile(s) and 100% matched partners */}
-      <DocumentsModal
-        isOpen={docModalState.isOpen}
-        sourceListing={docModalState.source}
-        partnerListing={docModalState.partner}
-        allListings={visibleListingsForApplicant}
-        onClose={() => setDocModalState((prev) => ({ ...prev, isOpen: false }))}
-        onPrinted={() =>
-          pushToast('प्रिन्ट विन्डो खुल्दैछ — PDF को लागि "Save as PDF" छान्नुहोस्।', 'success')
-        }
-      />
+      {/* Scoped PDF generator: lazy-loaded only when opened */}
+      <Suspense fallback={null}>
+        {docModalState.isOpen && (
+          <DocumentsModal
+            isOpen={docModalState.isOpen}
+            sourceListing={docModalState.source}
+            partnerListing={docModalState.partner}
+            allListings={visibleListingsForApplicant}
+            onClose={() => setDocModalState((prev) => ({ ...prev, isOpen: false }))}
+            onPrinted={() =>
+              pushToast('प्रिन्ट विन्डो खुल्दैछ — PDF को लागि "Save as PDF" छान्नुहोस्।', 'success')
+            }
+          />
+        )}
 
-      <GuideModal
-        isOpen={guideModalOpen}
-        onClose={() => setGuideModalOpen(false)}
-      />
+        {guideModalOpen && (
+          <GuideModal
+            isOpen={guideModalOpen}
+            onClose={() => setGuideModalOpen(false)}
+          />
+        )}
+
+        {adminModalOpen && (
+          <AdminDashboard
+            isOpen={adminModalOpen}
+            notices={notices}
+            onClose={() => setAdminModalOpen(false)}
+            onNoticeDeleted={removeNoticeLocally}
+            onToast={pushToast}
+          />
+        )}
+
+        {qrModalOpen && (
+          <QRShareModal
+            isOpen={qrModalOpen}
+            onClose={() => setQrModalOpen(false)}
+          />
+        )}
+
+        {inboxOpen && (
+          <MatchInboxModal
+            isOpen={inboxOpen}
+            chats={liveChats}
+            seenChatMap={seenChatMap}
+            blockedUserIds={blockedUserIds}
+            onClose={() => setInboxOpen(false)}
+            onOpenChat={handleOpenChatPartner}
+            onStartCall={handleStartCallForPartner}
+            onToast={pushToast}
+          />
+        )}
+
+        {activeChatPartner && (
+          <MatchChatModal
+            partner={activeChatPartner}
+            onClose={() => setActiveChatPartner(null)}
+            onStartCall={handleStartCallForPartner}
+            onOpenTracker={handleOpenTrackerForPartner}
+            onReportBlock={handleReportBlockPartner}
+          />
+        )}
+
+        {trackerState && (
+          <TransferTrackerModal
+            partner={trackerState.partner}
+            myListingId={trackerState.myListingId}
+            onClose={() => setTrackerState(null)}
+            onCompletedHideOwn={(listingId) => {
+              void toggleListingHidden(listingId);
+            }}
+            onToast={pushToast}
+          />
+        )}
+
+        {demandOpen && (
+          <DemandSummaryModal
+            isOpen={demandOpen}
+            listings={listings}
+            onClose={() => setDemandOpen(false)}
+          />
+        )}
+
+        {reportTarget && (
+          <ReportBlockModal
+            target={reportTarget}
+            onClose={() => setReportTarget(null)}
+            onSubmitReport={async (input) => {
+              await submitUserReport(input);
+              pushToast('रिपोर्ट सञ्चालक कक्षमा पठाइयो। धन्यवाद!', 'success');
+            }}
+            onBlockUser={async (uid, name) => {
+              await blockUser(uid, name);
+              pushToast(`${name} लाई ब्लक गरियो।`, 'warning');
+            }}
+          />
+        )}
+
+        {activeCall && (
+          <CallModal
+            session={activeCall}
+            onClose={() => setActiveCall(null)}
+            onEnded={(msg) => pushToast(msg)}
+          />
+        )}
+      </Suspense>
 
       <ConfirmModal
         isOpen={Boolean(pendingDelete)}
@@ -1803,73 +1915,6 @@ export default function App() {
         onClose={() => setSupportModalOpen(false)}
         onSubmitted={(msg) => pushToast(msg, 'success')}
         onRequireLogin={() => void handleSignIn()}
-      />
-
-      <AdminDashboard
-        isOpen={adminModalOpen}
-        notices={notices}
-        onClose={() => setAdminModalOpen(false)}
-        onNoticeDeleted={removeNoticeLocally}
-        onToast={pushToast}
-      />
-
-      <QRShareModal
-        isOpen={qrModalOpen}
-        onClose={() => setQrModalOpen(false)}
-      />
-
-      <MatchInboxModal
-        isOpen={inboxOpen}
-        chats={liveChats}
-        seenChatMap={seenChatMap}
-        blockedUserIds={blockedUserIds}
-        onClose={() => setInboxOpen(false)}
-        onOpenChat={handleOpenChatPartner}
-        onStartCall={handleStartCallForPartner}
-        onToast={pushToast}
-      />
-
-      <MatchChatModal
-        partner={activeChatPartner}
-        onClose={() => setActiveChatPartner(null)}
-        onStartCall={handleStartCallForPartner}
-        onOpenTracker={handleOpenTrackerForPartner}
-        onReportBlock={handleReportBlockPartner}
-      />
-
-      <TransferTrackerModal
-        partner={trackerState?.partner ?? null}
-        myListingId={trackerState?.myListingId ?? null}
-        onClose={() => setTrackerState(null)}
-        onCompletedHideOwn={(listingId) => {
-          void toggleListingHidden(listingId);
-        }}
-        onToast={pushToast}
-      />
-
-      <DemandSummaryModal
-        isOpen={demandOpen}
-        listings={listings}
-        onClose={() => setDemandOpen(false)}
-      />
-
-      <ReportBlockModal
-        target={reportTarget}
-        onClose={() => setReportTarget(null)}
-        onSubmitReport={async (input) => {
-          await submitUserReport(input);
-          pushToast('रिपोर्ट सञ्चालक कक्षमा पठाइयो। धन्यवाद!', 'success');
-        }}
-        onBlockUser={async (uid, name) => {
-          await blockUser(uid, name);
-          pushToast(`${name} लाई ब्लक गरियो।`, 'warning');
-        }}
-      />
-
-      <CallModal
-        session={activeCall}
-        onClose={() => setActiveCall(null)}
-        onEnded={(msg) => pushToast(msg)}
       />
 
       <OfflineIndicator />

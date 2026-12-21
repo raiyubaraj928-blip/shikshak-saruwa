@@ -57,8 +57,11 @@ export function Header({
           className="flex items-center gap-2.5 text-white font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-md"
         >
           <img
-            src="/pwa-192x192.png"
+            src="/icon.svg"
             alt=""
+            width="36"
+            height="36"
+            decoding="async"
             className="w-9 h-9 rounded-lg object-cover shadow-sm ring-1 ring-white/30 shrink-0"
           />
           <span className="hidden sm:inline">शिक्षक पारस्परिक सरुवा सहजीकरण</span>

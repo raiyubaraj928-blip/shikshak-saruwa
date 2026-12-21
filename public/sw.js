@@ -1,16 +1,11 @@
-const CACHE_NAME = 'shikshak-saruwa-v5';
-const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v3';
+const CACHE_NAME = 'shikshak-saruwa-v7';
+const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v4';
 const MAX_DYNAMIC_ENTRIES = 60;
+// Ultra-light install footprint (<10KB) so Service Worker installs effortlessly on 2G/3G cellular data
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',
-  '/favicon.ico',
-  '/favicon-48x48.png',
-  '/favicon-96x96.png',
   '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/apple-touch-icon.png',
 ];
 
 async function trimCache(cacheName, maxEntries) {
@@ -35,13 +30,18 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k !== CACHE_NAME && k !== FONT_CACHE_NAME)
-          .map((k) => caches.delete(k))
-      )
-    )
+    Promise.all([
+      caches.keys().then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== CACHE_NAME && k !== FONT_CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
+      ),
+      self.registration.navigationPreload
+        ? self.registration.navigationPreload.enable().catch(() => undefined)
+        : Promise.resolve(),
+    ])
   );
   self.clients.claim();
 });
@@ -51,8 +51,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  const saveData = req.headers.get('Save-Data') === 'on';
 
-  // Cache-first for static Google Fonts so Nepali Devanagari text paints immediately
+  // Cache-first for Google Fonts (zero repeat cellular data usage)
   if (
     url.hostname === 'fonts.googleapis.com' ||
     url.hostname === 'fonts.gstatic.com'
@@ -83,25 +84,35 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML navigation so fresh deploys arrive cleanly
+  // Network-first with Navigation Preload for HTML (instant deploy updates + fallback when offline)
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
+      (async () => {
+        try {
+          const preloaded = await event.preloadResponse;
+          if (preloaded) {
+            const clone = preloaded.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            return preloaded;
+          }
+          const res = await fetch(req);
           const clone = res.clone();
           void caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
           return res;
-        })
-        .catch(() => caches.match('/') || Response.error())
+        } catch {
+          return (await caches.match('/')) || Response.error();
+        }
+      })()
     );
     return;
   }
 
-  // Stale-while-revalidate for same-origin JS/CSS/image assets with automatic cache trimming
+  // Same-origin static assets: Cache-first in Data-Saver mode, Stale-While-Revalidate normally
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(req).then((cached) => {
+          if (cached && saveData) return cached;
           const networkFetch = fetch(req)
             .then((res) => {
               if (res.ok) {

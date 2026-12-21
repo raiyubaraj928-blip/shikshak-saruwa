@@ -162,7 +162,13 @@ export function useTransferStore() {
     }
 
     const vaultHit = await readVaultCache<CachedTransferData>(`transfer_${user.uid}`);
-    const cachedHit = vaultHit && Array.isArray(vaultHit.value?.listings) ? vaultHit : readTransferCache(user.uid) ? { value: readTransferCache(user.uid)!.data, fresh: readTransferCache(user.uid)!.fresh } : null;
+    const localHit = vaultHit && Array.isArray(vaultHit.value?.listings) ? null : readTransferCache(user.uid);
+    const cachedHit =
+      vaultHit && Array.isArray(vaultHit.value?.listings)
+        ? vaultHit
+        : localHit
+        ? { value: localHit.data, fresh: localHit.fresh }
+        : null;
     const cached = cachedHit?.value ?? null;
     if (cached) {
       setListings(cached.listings);

@@ -334,9 +334,14 @@ export function dedupeInFlight<T>(key: string, task: () => Promise<T>): Promise<
   return created;
 }
 
-// Auto-clean stale entries cleanly in the background on startup
+// Auto-clean stale entries during browser idle time so startup paint stays instant
 if (hasStorage()) {
-  window.setTimeout(() => {
-    purgeExpiredUltraCache();
-  }, 1500);
+  const scheduleIdle = (window as unknown as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+  }).requestIdleCallback;
+  if (typeof scheduleIdle === 'function') {
+    scheduleIdle(() => purgeExpiredUltraCache(), { timeout: 4000 });
+  } else {
+    window.setTimeout(() => purgeExpiredUltraCache(), 1500);
+  }
 }

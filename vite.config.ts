@@ -40,6 +40,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      cssCodeSplit: true,
       rollupOptions: {
         output: {
           manualChunks(id) {
