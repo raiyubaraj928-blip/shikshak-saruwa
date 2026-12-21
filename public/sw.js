@@ -1,10 +1,10 @@
-const CACHE_NAME = 'shikshak-saruwa-v9';
-const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v4';
-const MAX_DYNAMIC_ENTRIES = 60;
-const NAVIGATE_TIMEOUT_MS = 2500;
-const PRELOAD_TIMEOUT_MS = 2000;
+const CACHE_NAME = 'shikshak-saruwa-v10';
+const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v5';
+const MAX_DYNAMIC_ENTRIES = 50;
+const NAVIGATE_TIMEOUT_MS = 1800;
+const PRELOAD_TIMEOUT_MS = 1500;
 
-// Ultra-light install footprint (<10KB) so Service Worker installs reliably on 2G/3G data
+// Ultra-light install footprint (<10KB) so Service Worker installs instantaneously on 2G/3G data
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -39,6 +39,14 @@ function fetchWithTimeout(req, timeoutMs) {
   });
 }
 
+function refreshShellInBackground(req, cache) {
+  void fetchWithTimeout(req, 5000)
+    .then((fresh) => {
+      if (fresh && fresh.ok) void cache.put('/', fresh.clone());
+    })
+    .catch(() => undefined);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => undefined)
@@ -71,7 +79,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const saveData = req.headers.get('Save-Data') === 'on';
 
-  // Never intercept API streams, Firestore, Auth, or external third-party scripts
+  // Never intercept API streams, Firestore, Auth, or Google sign-in endpoints
   if (
     url.pathname.startsWith('/api/') ||
     url.hostname.includes('firestore.googleapis.com') ||
@@ -83,7 +91,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for Google Fonts (zero repeat cellular data usage)
+  // Strict Cache-First for Google Fonts (zero repeat cellular data usage)
   if (
     url.hostname === 'fonts.googleapis.com' ||
     url.hostname === 'fonts.gstatic.com'
@@ -92,7 +100,7 @@ self.addEventListener('fetch', (event) => {
       caches.open(FONT_CACHE_NAME).then((cache) =>
         cache.match(req).then((cached) => {
           if (cached) return cached;
-          return fetch(req)
+          return fetchWithTimeout(req, 4000)
             .then((res) => {
               if (res && res.ok) void cache.put(req, res.clone());
               return res;
@@ -107,14 +115,24 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin requests below
   if (url.origin !== self.location.origin) return;
 
-  // Network-first with 3s timeout for HTML navigation:
-  // Fresh deploys load fast when online; slow/flaky 2G/3G falls back immediately to cached shell
+  // Adaptive Navigation Handling:
+  // - Save-Data mode with cached shell: serve 0ms instant shell & silently refresh in background
+  // - Normal mode: fast 1.8s race against network so fluctuating tower handoffs never freeze the screen
   if (req.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
+        const cachedShell = (await cache.match('/')) || (await caches.match(req));
+
+        if (cachedShell && saveData) {
+          refreshShellInBackground(req, cache);
+          return cachedShell;
+        }
+
         try {
-          const preloadTimer = new Promise((resolve) => setTimeout(() => resolve(undefined), PRELOAD_TIMEOUT_MS));
+          const preloadTimer = new Promise((resolve) =>
+            setTimeout(() => resolve(undefined), PRELOAD_TIMEOUT_MS)
+          );
           const preloaded = await Promise.race([event.preloadResponse, preloadTimer]);
           if (preloaded && preloaded.ok) {
             void cache.put('/', preloaded.clone());
@@ -126,15 +144,9 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         } catch {
-          const fallback = (await cache.match('/')) || (await caches.match(req));
-          if (fallback) {
-            // Silently refresh cached shell when network recovers
-            void fetch(req)
-              .then((fresh) => {
-                if (fresh && fresh.ok) void cache.put('/', fresh.clone());
-              })
-              .catch(() => undefined);
-            return fallback;
+          if (cachedShell) {
+            refreshShellInBackground(req, cache);
+            return cachedShell;
           }
           return Response.error();
         }
@@ -143,16 +155,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Content-hashed immutable bundles (/assets/*): STRICT Cache-First (saves ~320KB on every repeat visit!)
+  // Content-hashed immutable bundles (/assets/*): STRICT Cache-First (saves ~320KB on every repeat visit)
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(req).then((cached) => {
           if (cached) return cached;
-          return fetch(req)
+          return fetchWithTimeout(req, 8000)
             .then((res) => {
               if (res && res.ok) {
-                void cache.put(req, res.clone()).then(() => trimCache(CACHE_NAME, MAX_DYNAMIC_ENTRIES));
+                void cache
+                  .put(req, res.clone())
+                  .then(() => trimCache(CACHE_NAME, MAX_DYNAMIC_ENTRIES));
               }
               return res;
             })
@@ -168,10 +182,12 @@ self.addEventListener('fetch', (event) => {
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(req).then((cached) => {
         if (cached && saveData) return cached;
-        const networkFetch = fetch(req)
+        const networkFetch = fetchWithTimeout(req, 5000)
           .then((res) => {
             if (res && res.ok) {
-              void cache.put(req, res.clone()).then(() => trimCache(CACHE_NAME, MAX_DYNAMIC_ENTRIES));
+              void cache
+                .put(req, res.clone())
+                .then(() => trimCache(CACHE_NAME, MAX_DYNAMIC_ENTRIES));
             }
             return res;
           })

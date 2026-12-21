@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { AuthProvider } from './components/AuthProvider.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { initAdaptiveNetworkMode } from './utils/network.ts';
 import './index.css';
+
+initAdaptiveNetworkMode();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

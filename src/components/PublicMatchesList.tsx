@@ -52,7 +52,7 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
     <section
       id="public-matches-section"
       aria-label="म्याच भएका शिक्षकहरूको नाम सूची"
-      className="bg-white/80 backdrop-blur-md border border-white/70 shadow-sm rounded-xl p-5 sm:p-6 scroll-mt-20 space-y-4"
+      className="cv-auto bg-white/80 backdrop-blur-md border border-white/70 shadow-sm rounded-xl p-5 sm:p-6 scroll-mt-20 space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
         <div className="space-y-1">

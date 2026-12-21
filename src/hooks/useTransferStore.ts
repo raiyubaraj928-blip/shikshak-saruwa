@@ -40,6 +40,7 @@ import {
   subscribeCacheSync,
   writeUltraCache,
 } from '../utils/cache';
+import { getAdaptiveCacheTtlMs } from '../utils/network';
 
 const DISMISSED_NOTIF_KEY = 'nepal_teacher_dismissed_notifs_v2';
 const TRANSFER_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -59,7 +60,7 @@ function readTransferCache(uid: string): { data: CachedTransferData; fresh: bool
 }
 
 function writeTransferCache(uid: string, data: CachedTransferData) {
-  writeUltraCache(`transfer_${uid}`, data, TRANSFER_CACHE_TTL_MS);
+  writeUltraCache(`transfer_${uid}`, data, getAdaptiveCacheTtlMs(TRANSFER_CACHE_TTL_MS));
 }
 
 function readLocalDismissed(): string[] {

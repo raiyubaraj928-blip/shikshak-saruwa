@@ -30,6 +30,7 @@ import {
   subscribeCacheSync,
   writeUltraCache,
 } from '../utils/cache';
+import { getAdaptiveCacheTtlMs, withTimeoutRetry } from '../utils/network';
 import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 
 const SEEN_NOTICE_IDS_KEY = 'nepal_teacher_seen_notice_ids_v2';
@@ -50,7 +51,12 @@ function writeCachedNotices(items: SaruwaNotice[]) {
       ? { ...item, imageUrl: undefined }
       : item
   );
-  writeUltraCache(NOTICES_ULTRA_KEY, sliced, NOTICES_CACHE_TTL_MS, compact);
+  writeUltraCache(
+    NOTICES_ULTRA_KEY,
+    sliced,
+    getAdaptiveCacheTtlMs(NOTICES_CACHE_TTL_MS),
+    compact
+  );
 }
 
 function readIdList(key: string): string[] {
@@ -131,33 +137,35 @@ export function useNoticesStore(options?: UseNoticesOptions) {
 
       const noticesPath = 'saruwa_notices';
       try {
-        const items = await dedupeInFlight('fetch_public_notices', async () => {
-          const q = query(
-            collection(db, noticesPath),
-            where('isPublic', '==', true),
-            limit(20)
-          );
-          const snapshot = await getDocs(q);
-          const mapped: SaruwaNotice[] = snapshot.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              ownerId: data.ownerId ? String(data.ownerId) : undefined,
-              title: String(data.title ?? ''),
-              location: data.location ? String(data.location) : undefined,
-              sourceType: (data.sourceType ?? 'Facebook') as SaruwaNotice['sourceType'],
-              postedByName: data.postedByName ? String(data.postedByName) : undefined,
-              imageUrl: data.imageUrl ? String(data.imageUrl) : undefined,
-              externalUrl: data.externalUrl ? String(data.externalUrl) : undefined,
-              description: String(data.description ?? ''),
-              publishedAt: String(data.publishedAt ?? ''),
-              reportCount: typeof data.reportCount === 'number' ? data.reportCount : 0,
-              isPublic: Boolean(data.isPublic),
-            };
-          });
-          mapped.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
-          return mapped;
-        });
+        const items = await withTimeoutRetry(() =>
+          dedupeInFlight('fetch_public_notices', async () => {
+            const q = query(
+              collection(db, noticesPath),
+              where('isPublic', '==', true),
+              limit(20)
+            );
+            const snapshot = await getDocs(q);
+            const mapped: SaruwaNotice[] = snapshot.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                ownerId: data.ownerId ? String(data.ownerId) : undefined,
+                title: String(data.title ?? ''),
+                location: data.location ? String(data.location) : undefined,
+                sourceType: (data.sourceType ?? 'Facebook') as SaruwaNotice['sourceType'],
+                postedByName: data.postedByName ? String(data.postedByName) : undefined,
+                imageUrl: data.imageUrl ? String(data.imageUrl) : undefined,
+                externalUrl: data.externalUrl ? String(data.externalUrl) : undefined,
+                description: String(data.description ?? ''),
+                publishedAt: String(data.publishedAt ?? ''),
+                reportCount: typeof data.reportCount === 'number' ? data.reportCount : 0,
+                isPublic: Boolean(data.isPublic),
+              };
+            });
+            mapped.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
+            return mapped;
+          })
+        );
 
         if (cancelled) return;
         setQuotaExceeded(false);

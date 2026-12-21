@@ -19,6 +19,7 @@ import {
   readVaultCache,
   writeUltraCache,
 } from './cache';
+import { getAdaptiveCacheTtlMs, withTimeoutRetry } from './network';
 
 export const PUBLIC_MATCHES_CACHE_KEY = 'public_matches';
 const PUBLIC_MATCHES_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -75,41 +76,42 @@ export async function fetchPublicMatches(): Promise<{
   }
 
   try {
-    const fetchPromise = dedupeInFlight('fetch_public_matches', async () => {
-      const q = query(
-        collection(db, 'public_matches'),
-        where('isPublic', '==', true),
-        limit(30)
-      );
-      const snapshot = await getDocs(q);
-      const mapped: PublicMatchRecord[] = snapshot.docs
-        .map((d) => {
-          const data = d.data();
-          const nameA = String(data.nameA ?? '').trim();
-          const nameB = String(data.nameB ?? '').trim();
-          const matchedAt = String(data.matchedAt ?? '').trim();
-          return {
-            pairId: d.id,
-            nameA,
-            nameB,
-            matchedAt,
-          };
-        })
-        .filter((item) => item.nameA.length > 0 && item.nameB.length > 0);
+    const items = await withTimeoutRetry(() =>
+      dedupeInFlight('fetch_public_matches', async () => {
+        const q = query(
+          collection(db, 'public_matches'),
+          where('isPublic', '==', true),
+          limit(30)
+        );
+        const snapshot = await getDocs(q);
+        const mapped: PublicMatchRecord[] = snapshot.docs
+          .map((d) => {
+            const data = d.data();
+            const nameA = String(data.nameA ?? '').trim();
+            const nameB = String(data.nameB ?? '').trim();
+            const matchedAt = String(data.matchedAt ?? '').trim();
+            return {
+              pairId: d.id,
+              nameA,
+              nameB,
+              matchedAt,
+            };
+          })
+          .filter((item) => item.nameA.length > 0 && item.nameB.length > 0);
 
-      mapped.sort(
-        (a, b) =>
-          b.matchedAt.localeCompare(a.matchedAt) || a.nameA.localeCompare(b.nameA)
-      );
-      return mapped;
-    });
+        mapped.sort(
+          (a, b) =>
+            b.matchedAt.localeCompare(a.matchedAt) || a.nameA.localeCompare(b.nameA)
+        );
+        return mapped;
+      })
+    );
 
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      window.setTimeout(() => reject(new Error('public-matches-timeout')), 5000);
-    });
-
-    const items = await Promise.race([fetchPromise, timeoutPromise]);
-    writeUltraCache(PUBLIC_MATCHES_CACHE_KEY, items, PUBLIC_MATCHES_CACHE_TTL_MS);
+    writeUltraCache(
+      PUBLIC_MATCHES_CACHE_KEY,
+      items,
+      getAdaptiveCacheTtlMs(PUBLIC_MATCHES_CACHE_TTL_MS)
+    );
     return { items, fromCache: false };
   } catch (error) {
     if (isQuotaExceededError(error)) {
