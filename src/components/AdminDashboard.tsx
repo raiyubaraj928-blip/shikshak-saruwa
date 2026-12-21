@@ -20,13 +20,19 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { toNepaliDigits } from '../data/nepalAdminData';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  db,
+  handleFirestoreError,
+  isQuotaExceededError,
+  OperationType,
+} from '../lib/firebase';
 import type {
   SaruwaNotice,
   SupportRequestRecord,
   TransferListing,
   UserReportRecord,
 } from '../types';
+import { isInQuotaCooldown, markQuotaCooldown } from '../utils/cache';
 import { isMutualMatchBetween } from '../utils/matching';
 import { useAuth } from './AuthProvider';
 
@@ -54,9 +60,13 @@ export function AdminDashboard({
 
   const loadAdminData = useCallback(async () => {
     if (!user || !isAdmin) return;
+    if (isInQuotaCooldown()) {
+      onToast('दैनिक रिड सीमा पूरा भएकाले सञ्चालक डेटा हाल रोकिएको छ।', 'warning');
+      return;
+    }
     setLoading(true);
     try {
-      const listingsSnap = await getDocs(query(collection(db, 'transfer_listings'), limit(200)));
+      const listingsSnap = await getDocs(query(collection(db, 'transfer_listings'), limit(100)));
       const loadedListings: TransferListing[] = listingsSnap.docs.map((d) => {
         const data = d.data();
         return {
@@ -83,7 +93,7 @@ export function AdminDashboard({
       });
       setAllListings(loadedListings);
 
-      const supportSnap = await getDocs(query(collection(db, 'support_requests'), limit(100)));
+      const supportSnap = await getDocs(query(collection(db, 'support_requests'), limit(50)));
       const loadedSupport: SupportRequestRecord[] = supportSnap.docs.map((d) => {
         const data = d.data();
         return {
@@ -102,7 +112,7 @@ export function AdminDashboard({
       });
       setSupportRequests(loadedSupport);
 
-      const reportsSnap = await getDocs(query(collection(db, 'user_reports'), limit(100)));
+      const reportsSnap = await getDocs(query(collection(db, 'user_reports'), limit(50)));
       const loadedReports: UserReportRecord[] = reportsSnap.docs.map((d) => {
         const data = d.data();
         return {
@@ -124,11 +134,16 @@ export function AdminDashboard({
       });
       setUserReports(loadedReports);
     } catch (error) {
+      if (isQuotaExceededError(error)) {
+        markQuotaCooldown();
+        onToast('दैनिक रिड सीमा पूरा भएकाले सञ्चालक डेटा हाल लोड गर्न सकिएन।', 'warning');
+        return;
+      }
       handleFirestoreError(error, OperationType.LIST, 'admin_dashboard');
     } finally {
       setLoading(false);
     }
-  }, [user, isAdmin]);
+  }, [user, isAdmin, onToast]);
 
   useEffect(() => {
     if (isOpen && isAdmin) {

@@ -36,7 +36,7 @@ import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 const SEEN_NOTICE_IDS_KEY = 'nepal_teacher_seen_notice_ids_v2';
 const REPORTED_NOTICE_IDS_KEY = 'nepal_teacher_reported_notice_ids_v2';
 const NOTICES_ULTRA_KEY = 'notices';
-const NOTICES_CACHE_TTL_MS = 45 * 60 * 1000;
+const NOTICES_CACHE_TTL_MS = 60 * 60 * 1000;
 
 function readCachedNotices(): { items: SaruwaNotice[]; fresh: boolean } | null {
   const hit = readUltraCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY);

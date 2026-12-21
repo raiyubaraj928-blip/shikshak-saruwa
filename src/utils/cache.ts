@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'shikshak_ultra_v2_';
 const QUOTA_COOLDOWN_KEY = `${CACHE_PREFIX}quota_cooldown_until`;
-const DEFAULT_QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+const DEFAULT_QUOTA_COOLDOWN_MS = 30 * 60 * 1000;
 const IDB_NAME = 'shikshak_saruwa_vault_v1';
 const IDB_STORE = 'cache_entries';
 const BROADCAST_CHANNEL_NAME = 'shikshak_saruwa_cache_sync_v1';

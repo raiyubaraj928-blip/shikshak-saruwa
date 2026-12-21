@@ -22,7 +22,7 @@ import {
 import { getAdaptiveCacheTtlMs, withTimeoutRetry } from './network';
 
 export const PUBLIC_MATCHES_CACHE_KEY = 'public_matches';
-const PUBLIC_MATCHES_CACHE_TTL_MS = 30 * 60 * 1000;
+const PUBLIC_MATCHES_CACHE_TTL_MS = 60 * 60 * 1000;
 const SYNCED_PAIRS_STORAGE_PREFIX = 'shikshak_synced_pub_matches_';
 
 const inMemorySyncedPairs = new Set<string>();

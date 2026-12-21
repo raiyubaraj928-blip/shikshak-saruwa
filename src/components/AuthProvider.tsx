@@ -14,6 +14,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { ADMIN_EMAILS, auth, googleProvider, testConnection } from '../lib/firebase';
+import { isInQuotaCooldown } from '../utils/cache';
 
 interface AuthContextValue {
   user: User | null;
@@ -32,7 +33,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
-    void testConnection();
+    try {
+      const checkedKey = 'shikshak_db_checked_v1';
+      if (!isInQuotaCooldown() && window.sessionStorage.getItem(checkedKey) !== '1') {
+        window.sessionStorage.setItem(checkedKey, '1');
+        void testConnection();
+      }
+    } catch {
+      // Ignore storage access errors
+    }
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);

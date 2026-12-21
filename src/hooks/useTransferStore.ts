@@ -43,7 +43,7 @@ import {
 import { getAdaptiveCacheTtlMs } from '../utils/network';
 
 const DISMISSED_NOTIF_KEY = 'nepal_teacher_dismissed_notifs_v2';
-const TRANSFER_CACHE_TTL_MS = 30 * 60 * 1000;
+const TRANSFER_CACHE_TTL_MS = 60 * 60 * 1000;
 
 interface CachedTransferData {
   listings: TransferListing[];
@@ -204,21 +204,21 @@ export function useTransferStore() {
             query(
               collection(db, 'transfer_listings'),
               where('ownerId', '==', user.uid),
-              limit(15)
+              limit(10)
             )
           ),
           getDocs(
             query(
               collection(db, 'transfer_listings'),
               where('isHidden', '==', false),
-              limit(100)
+              limit(60)
             )
           ),
           getDocs(
             query(
               collection(db, 'transfer_contacts'),
               where('ownerId', '==', user.uid),
-              limit(15)
+              limit(10)
             )
           ),
           getDoc(doc(db, 'users', user.uid)),
@@ -226,21 +226,21 @@ export function useTransferStore() {
             query(
               collection(db, 'contact_requests'),
               where('senderId', '==', user.uid),
-              limit(30)
+              limit(20)
             )
           ),
           getDocs(
             query(
               collection(db, 'contact_requests'),
               where('recipientId', '==', user.uid),
-              limit(30)
+              limit(20)
             )
           ),
           getDocs(
             query(
               collection(db, 'blocked_users'),
               where('ownerId', '==', user.uid),
-              limit(50)
+              limit(25)
             )
           ),
         ])

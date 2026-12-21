@@ -77,7 +77,7 @@ import {
 } from './data/nepalAdminData';
 import { useNoticesStore } from './hooks/useNoticesStore';
 import { useTransferStore } from './hooks/useTransferStore';
-import { db, makeChatId } from './lib/firebase';
+import { db, isQuotaExceededError, makeChatId } from './lib/firebase';
 import type {
   ApplicantFourWayLoop,
   ApplicantThreeWayLoop,
@@ -91,7 +91,11 @@ import type {
   ToastMessage,
   TransferListing,
 } from './types';
-import { clearAllAppCaches } from './utils/cache';
+import {
+  clearAllAppCaches,
+  isInQuotaCooldown,
+  markQuotaCooldown,
+} from './utils/cache';
 import {
   findApplicantFourWayLoops,
   findApplicantThreeWayLoops,
@@ -673,77 +677,104 @@ export default function App() {
     }
   }, [user]);
 
-  // Real-time chat rooms listener for unread badge & browser alerts (single-field query)
+  // Real-time chat rooms listener — paused when hidden or during quota cooldown to protect free reads
   useEffect(() => {
-    if (!user) return;
+    if (!user || isInQuotaCooldown()) return;
     const chatsQuery = query(
       collection(db, 'match_chats'),
       where('participants', 'array-contains', user.uid),
-      limit(30)
+      limit(20)
     );
     let initialLoad = true;
-    const unsubscribe = onSnapshot(
-      chatsQuery,
-      (snap) => {
-        const list: MatchChatSummary[] = snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              chatId: d.id,
-              uidA: String(data.uidA ?? ''),
-              uidB: String(data.uidB ?? ''),
-              nameA: String(data.nameA ?? 'शिक्षक'),
-              nameB: String(data.nameB ?? 'शिक्षक'),
-              lastMessage: String(data.lastMessage ?? ''),
-              lastSenderId: String(data.lastSenderId ?? ''),
-              updatedAtMs: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0,
-            };
-          })
-          .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-        setLiveChats(list);
+    let unsubscribe: (() => void) | null = null;
 
-        if (!initialLoad) {
-          for (const chat of list) {
-            const otherId = chat.uidA === user.uid ? chat.uidB : chat.uidA;
-            const otherName = chat.uidA === user.uid ? chat.nameB : chat.nameA;
-            if (blockedUserIdsRef.current.has(otherId)) continue;
-            if (!chat.lastMessage || chat.lastSenderId === user.uid) continue;
-            const prevNotified = notifiedChatVersionsRef.current.get(chat.chatId) ?? 0;
-            const seenMs = seenChatMapRef.current[chat.chatId] ?? 0;
-            const isCurrentlyOpen = activeChatRef.current?.partnerId === otherId;
-            if (
-              chat.updatedAtMs > prevNotified &&
-              chat.updatedAtMs > seenMs &&
-              !isCurrentlyOpen
-            ) {
-              notifiedChatVersionsRef.current.set(chat.chatId, chat.updatedAtMs);
-              pushToast(`${otherName}: ${chat.lastMessage.slice(0, 60)}`, 'default');
+    const attach = () => {
+      if (unsubscribe || document.hidden || isInQuotaCooldown()) return;
+      unsubscribe = onSnapshot(
+        chatsQuery,
+        (snap) => {
+          const list: MatchChatSummary[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                chatId: d.id,
+                uidA: String(data.uidA ?? ''),
+                uidB: String(data.uidB ?? ''),
+                nameA: String(data.nameA ?? 'शिक्षक'),
+                nameB: String(data.nameB ?? 'शिक्षक'),
+                lastMessage: String(data.lastMessage ?? ''),
+                lastSenderId: String(data.lastSenderId ?? ''),
+                updatedAtMs: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0,
+              };
+            })
+            .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+          setLiveChats(list);
+
+          if (!initialLoad) {
+            for (const chat of list) {
+              const otherId = chat.uidA === user.uid ? chat.uidB : chat.uidA;
+              const otherName = chat.uidA === user.uid ? chat.nameB : chat.nameA;
+              if (blockedUserIdsRef.current.has(otherId)) continue;
+              if (!chat.lastMessage || chat.lastSenderId === user.uid) continue;
+              const prevNotified = notifiedChatVersionsRef.current.get(chat.chatId) ?? 0;
+              const seenMs = seenChatMapRef.current[chat.chatId] ?? 0;
+              const isCurrentlyOpen = activeChatRef.current?.partnerId === otherId;
               if (
-                typeof window !== 'undefined' &&
-                'Notification' in window &&
-                Notification.permission === 'granted' &&
-                document.hidden
+                chat.updatedAtMs > prevNotified &&
+                chat.updatedAtMs > seenMs &&
+                !isCurrentlyOpen
               ) {
-                try {
-                  new Notification(`नयाँ म्यासेज — ${otherName}`, {
-                    body: chat.lastMessage.slice(0, 120),
-                  });
-                } catch {
-                  // Ignore
+                notifiedChatVersionsRef.current.set(chat.chatId, chat.updatedAtMs);
+                pushToast(`${otherName}: ${chat.lastMessage.slice(0, 60)}`, 'default');
+                if (
+                  typeof window !== 'undefined' &&
+                  'Notification' in window &&
+                  Notification.permission === 'granted' &&
+                  document.hidden
+                ) {
+                  try {
+                    new Notification(`नयाँ म्यासेज — ${otherName}`, {
+                      body: chat.lastMessage.slice(0, 120),
+                    });
+                  } catch {
+                    // Ignore
+                  }
                 }
               }
             }
+          } else {
+            list.forEach((c) => notifiedChatVersionsRef.current.set(c.chatId, c.updatedAtMs));
+            initialLoad = false;
           }
-        } else {
-          list.forEach((c) => notifiedChatVersionsRef.current.set(c.chatId, c.updatedAtMs));
-          initialLoad = false;
+        },
+        (err) => {
+          if (isQuotaExceededError(err)) {
+            markQuotaCooldown();
+            unsubscribe?.();
+            unsubscribe = null;
+          }
         }
-      },
-      () => {
-        // Ignore transient offline error
+      );
+    };
+
+    const detach = () => {
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
       }
-    );
-    return unsubscribe;
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) detach();
+      else attach();
+    };
+
+    attach();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      detach();
+    };
   }, [user, pushToast]);
 
   const handleStartCallForPartner = useCallback(
@@ -788,64 +819,91 @@ export default function App() {
     [allowedPartnerIds, buildChatPartner, handleStartCallForPartner, pushToast]
   );
 
-  // Real-time incoming call listener (single-field query, no composite index needed)
+  // Real-time incoming call listener — paused when hidden or during quota cooldown
   useEffect(() => {
-    if (!user) return;
+    if (!user || isInQuotaCooldown()) return;
     const callsQuery = query(
       collection(db, 'match_calls'),
       where('calleeId', '==', user.uid),
-      limit(10)
+      limit(5)
     );
-    const unsubscribe = onSnapshot(
-      callsQuery,
-      (snap) => {
-        if (activeCallRef.current) return;
-        const nowMs = Date.now();
-        const incoming = snap.docs
-          .map((d) => {
-            const data = d.data();
-            const createdAtMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : 0;
-            const updatedAtMs = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : createdAtMs;
-            return {
-              id: d.id,
-              chatId: String(data.chatId ?? ''),
-              callerId: String(data.callerId ?? ''),
-              calleeId: String(data.calleeId ?? ''),
-              callerName: String(data.callerName ?? 'शिक्षक'),
-              calleeName: String(data.calleeName ?? 'शिक्षक'),
-              callType: data.callType === 'video' ? 'video' : 'audio',
-              status: data.status,
-              offerSdp: data.offerSdp ? String(data.offerSdp) : undefined,
-              createdAtMs,
-              updatedAtMs,
-            } as MatchCallRecord;
-          })
-          .find(
-            (c) =>
-              c.status === 'ringing' &&
-              !blockedUserIdsRef.current.has(c.callerId) &&
-              c.updatedAtMs > 0 &&
-              nowMs - c.updatedAtMs < 90_000
-          );
+    let unsubscribe: (() => void) | null = null;
 
-        if (incoming) {
-          setActiveCall({
-            mode: 'incoming',
-            callType: incoming.callType,
-            partner: {
-              partnerId: incoming.callerId,
-              partnerName: incoming.callerName,
-              myName: incoming.calleeName,
-            },
-            incomingCall: incoming,
-          });
+    const attach = () => {
+      if (unsubscribe || document.hidden || isInQuotaCooldown()) return;
+      unsubscribe = onSnapshot(
+        callsQuery,
+        (snap) => {
+          if (activeCallRef.current) return;
+          const nowMs = Date.now();
+          const incoming = snap.docs
+            .map((d) => {
+              const data = d.data();
+              const createdAtMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : 0;
+              const updatedAtMs = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : createdAtMs;
+              return {
+                id: d.id,
+                chatId: String(data.chatId ?? ''),
+                callerId: String(data.callerId ?? ''),
+                calleeId: String(data.calleeId ?? ''),
+                callerName: String(data.callerName ?? 'शिक्षक'),
+                calleeName: String(data.calleeName ?? 'शिक्षक'),
+                callType: data.callType === 'video' ? 'video' : 'audio',
+                status: data.status,
+                offerSdp: data.offerSdp ? String(data.offerSdp) : undefined,
+                createdAtMs,
+                updatedAtMs,
+              } as MatchCallRecord;
+            })
+            .find(
+              (c) =>
+                c.status === 'ringing' &&
+                !blockedUserIdsRef.current.has(c.callerId) &&
+                c.updatedAtMs > 0 &&
+                nowMs - c.updatedAtMs < 90_000
+            );
+
+          if (incoming) {
+            setActiveCall({
+              mode: 'incoming',
+              callType: incoming.callType,
+              partner: {
+                partnerId: incoming.callerId,
+                partnerName: incoming.callerName,
+                myName: incoming.calleeName,
+              },
+              incomingCall: incoming,
+            });
+          }
+        },
+        (err) => {
+          if (isQuotaExceededError(err)) {
+            markQuotaCooldown();
+            unsubscribe?.();
+            unsubscribe = null;
+          }
         }
-      },
-      () => {
-        // Ignore transient permission/offline listener notice
+      );
+    };
+
+    const detach = () => {
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
       }
-    );
-    return unsubscribe;
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) detach();
+      else attach();
+    };
+
+    attach();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      detach();
+    };
   }, [user]);
 
   const handleOpenNewPost = () => {

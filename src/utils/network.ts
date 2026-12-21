@@ -55,6 +55,14 @@ export async function withTimeoutRetry<T>(
       return await Promise.race([task(), timeoutPromise]);
     } catch (err) {
       lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        msg.includes('Quota exceeded') ||
+        msg.includes('resource-exhausted') ||
+        msg.includes('permission-denied')
+      ) {
+        break;
+      }
       if (attempt < retries && typeof navigator !== 'undefined' && navigator.onLine !== false) {
         await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs * (attempt + 1)));
         continue;
