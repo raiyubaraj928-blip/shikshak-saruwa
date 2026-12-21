@@ -84,6 +84,13 @@ function openVaultDB(): Promise<IDBDatabase | null> {
   if (idbPromise) return idbPromise;
 
   idbPromise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (db: IDBDatabase | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(db);
+    };
+    const timer = window.setTimeout(() => finish(null), 400);
     try {
       const req = window.indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -92,10 +99,21 @@ function openVaultDB(): Promise<IDBDatabase | null> {
           db.createObjectStore(IDB_STORE);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        window.clearTimeout(timer);
+        finish(req.result);
+      };
+      req.onerror = () => {
+        window.clearTimeout(timer);
+        finish(null);
+      };
+      req.onblocked = () => {
+        window.clearTimeout(timer);
+        finish(null);
+      };
     } catch {
-      resolve(null);
+      window.clearTimeout(timer);
+      finish(null);
     }
   });
   return idbPromise;
@@ -110,11 +128,19 @@ export async function readVaultCache<T>(key: string): Promise<{ value: T; fresh:
 
   const fullKey = `${CACHE_PREFIX}${key}`;
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val: { value: T; fresh: boolean } | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => finish(syncHit), 400);
     try {
       const tx = db.transaction(IDB_STORE, 'readonly');
       const store = tx.objectStore(IDB_STORE);
       const req = store.get(fullKey);
       req.onsuccess = () => {
+        window.clearTimeout(timer);
         const env = req.result as Partial<CacheEnvelope<T>> | undefined;
         if (env && typeof env.savedAt === 'number' && typeof env.expiresAt === 'number' && 'value' in env) {
           const validEnv: CacheEnvelope<T> = {
@@ -123,14 +149,18 @@ export async function readVaultCache<T>(key: string): Promise<{ value: T; fresh:
             value: env.value as T,
           };
           memoryCache.set(fullKey, validEnv);
-          resolve({ value: validEnv.value, fresh: Date.now() < validEnv.expiresAt });
+          finish({ value: validEnv.value, fresh: Date.now() < validEnv.expiresAt });
         } else {
-          resolve(syncHit);
+          finish(syncHit);
         }
       };
-      req.onerror = () => resolve(syncHit);
+      req.onerror = () => {
+        window.clearTimeout(timer);
+        finish(syncHit);
+      };
     } catch {
-      resolve(syncHit);
+      window.clearTimeout(timer);
+      finish(syncHit);
     }
   });
 }
@@ -332,6 +362,62 @@ export function dedupeInFlight<T>(key: string, task: () => Promise<T>): Promise<
   });
   inFlightRequests.set(key, created);
   return created;
+}
+
+export async function clearAllAppCaches(): Promise<void> {
+  memoryCache.clear();
+  if (hasStorage()) {
+    try {
+      const keysToDelete: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && (k.startsWith(CACHE_PREFIX) || k.startsWith('shikshak_synced_pub_matches_'))) {
+          keysToDelete.push(k);
+        }
+      }
+      keysToDelete.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // Ignore
+    }
+  }
+  if (hasIndexedDB()) {
+    try {
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(() => resolve(), 500);
+        const req = window.indexedDB.deleteDatabase(IDB_NAME);
+        req.onsuccess = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        req.onerror = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        req.onblocked = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+      });
+    } catch {
+      // Ignore
+    }
+  }
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map((k) => window.caches.delete(k)));
+    } catch {
+      // Ignore
+    }
+  }
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
+    } catch {
+      // Ignore
+    }
+  }
 }
 
 // Auto-clean stale entries during browser idle time so startup paint stays instant

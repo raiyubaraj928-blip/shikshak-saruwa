@@ -13,6 +13,7 @@ import {
   Phone,
   Plus,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -90,6 +91,7 @@ import type {
   ToastMessage,
   TransferListing,
 } from './types';
+import { clearAllAppCaches } from './utils/cache';
 import {
   findApplicantFourWayLoops,
   findApplicantThreeWayLoops,
@@ -1799,6 +1801,19 @@ export default function App() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => {
+                pushToast('पुरानो क्यास सफा गरिँदैछ...', 'default');
+                void clearAllAppCaches().then(() => {
+                  window.location.reload();
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-emerald-800 font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              क्यास सफा
+            </button>
             <button
               type="button"
               onClick={() => setQrModalOpen(true)}

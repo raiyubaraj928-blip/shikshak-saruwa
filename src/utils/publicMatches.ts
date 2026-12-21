@@ -75,7 +75,7 @@ export async function fetchPublicMatches(): Promise<{
   }
 
   try {
-    const items = await dedupeInFlight('fetch_public_matches', async () => {
+    const fetchPromise = dedupeInFlight('fetch_public_matches', async () => {
       const q = query(
         collection(db, 'public_matches'),
         where('isPublic', '==', true),
@@ -104,6 +104,11 @@ export async function fetchPublicMatches(): Promise<{
       return mapped;
     });
 
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      window.setTimeout(() => reject(new Error('public-matches-timeout')), 5000);
+    });
+
+    const items = await Promise.race([fetchPromise, timeoutPromise]);
     writeUltraCache(PUBLIC_MATCHES_CACHE_KEY, items, PUBLIC_MATCHES_CACHE_TTL_MS);
     return { items, fromCache: false };
   } catch (error) {

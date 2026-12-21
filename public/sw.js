@@ -1,7 +1,8 @@
-const CACHE_NAME = 'shikshak-saruwa-v8';
+const CACHE_NAME = 'shikshak-saruwa-v9';
 const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v4';
 const MAX_DYNAMIC_ENTRIES = 60;
-const NAVIGATE_TIMEOUT_MS = 3000;
+const NAVIGATE_TIMEOUT_MS = 2500;
+const PRELOAD_TIMEOUT_MS = 2000;
 
 // Ultra-light install footprint (<10KB) so Service Worker installs reliably on 2G/3G data
 const CORE_ASSETS = [
@@ -113,7 +114,8 @@ self.addEventListener('fetch', (event) => {
       (async () => {
         const cache = await caches.open(CACHE_NAME);
         try {
-          const preloaded = await event.preloadResponse;
+          const preloadTimer = new Promise((resolve) => setTimeout(() => resolve(undefined), PRELOAD_TIMEOUT_MS));
+          const preloaded = await Promise.race([event.preloadResponse, preloadTimer]);
           if (preloaded && preloaded.ok) {
             void cache.put('/', preloaded.clone());
             return preloaded;
