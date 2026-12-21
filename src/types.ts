@@ -248,6 +248,9 @@ export interface BlockedUserRecord {
   blockedName: string;
 }
 
-
-
-
+export interface PublicMatchRecord {
+  pairId: string;
+  nameA: string;
+  nameB: string;
+  matchedAt: string;
+}

@@ -293,6 +293,22 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "blockedUserId", "blockedName", "createdAt"]
+    },
+    "PublicMatch": {
+      "title": "Public Matched Pair Name",
+      "description": "Minimal publicly visible matched teacher pair names with no phone, email, school, or chat/call access.",
+      "type": "object",
+      "properties": {
+        "uidA": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uidB": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameA": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nameB": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "isPublic": { "type": "boolean" },
+        "matchedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uidA", "uidB", "nameA", "nameB", "isPublic", "matchedAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -351,6 +367,10 @@
     "/blocked_users/{blockId}": {
       "schema": { "$ref": "#/entities/BlockedUser" },
       "description": "Private per-user block list entries."
+    },
+    "/public_matches/{pairId}": {
+      "schema": { "$ref": "#/entities/PublicMatch" },
+      "description": "Publicly readable list of matched teacher pairs showing names only (no phone, email, school, or chat/call access)."
     }
   }
 }

@@ -329,6 +329,20 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidPublicMatch(data) {
+      return data.keys().hasAll(['uidA', 'uidB', 'nameA', 'nameB', 'isPublic', 'matchedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uidA', 'uidB', 'nameA', 'nameB', 'isPublic', 'matchedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.uidA)
+        && isValidId(data.uidB)
+        && data.uidA != data.uidB
+        && data.nameA is string && data.nameA.size() >= 1 && data.nameA.size() <= 120
+        && data.nameB is string && data.nameB.size() >= 1 && data.nameB.size() <= 120
+        && data.isPublic is bool
+        && data.matchedAt is string && data.matchedAt.size() >= 4 && data.matchedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // /admins/{userId} — Read-only RBAC registry (clients cannot self-assign)
     // -------------------------------------------------------------------------
@@ -709,6 +723,35 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isVerified() && isValidId(blockId)
         && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // /public_matches/{pairId} — Public name-only matched pairs list
+    // -------------------------------------------------------------------------
+    match /public_matches/{pairId} {
+      allow get: if isValidId(pairId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isVerified() && isValidId(pairId)
+        && isValidPublicMatch(incoming())
+        && incoming().isPublic == true
+        && (request.auth.uid == incoming().uidA || request.auth.uid == incoming().uidB)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(pairId)
+        && isValidPublicMatch(incoming())
+        && incoming().uidA == existing().uidA
+        && incoming().uidB == existing().uidB
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            (request.auth.uid == existing().uidA || request.auth.uid == existing().uidB) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nameA', 'nameB', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(pairId)
+        && (request.auth.uid == existing().uidA || request.auth.uid == existing().uidB || isAdmin());
     }
   }
 }

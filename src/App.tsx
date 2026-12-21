@@ -33,6 +33,7 @@ import { NoticeDetailModal } from './components/NoticeDetailModal';
 import { NoticeTicker } from './components/NoticeTicker';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PostRequestModal } from './components/PostRequestModal';
+import { PublicMatchesList } from './components/PublicMatchesList';
 import type { ReportBlockTarget } from './components/ReportBlockModal';
 import { ShareNoticeModal, type ShareNoticePayload } from './components/ShareNoticeModal';
 import { SupportRequestModal } from './components/SupportRequestModal';
@@ -95,6 +96,7 @@ import {
   findMutualPartnersFor,
   isMutualMatchBetween,
 } from './utils/matching';
+import { syncPublicMatchPair } from './utils/publicMatches';
 
 type PortalTab = 'matches' | 'threeWay' | 'fourWay' | 'requests' | 'saved' | 'mine';
 
@@ -159,6 +161,7 @@ export default function App() {
   );
   const blockedUserIdsRef = useRef<Set<string>>(blockedUserIds);
   blockedUserIdsRef.current = blockedUserIds;
+  const [publicMatchesRefresh, setPublicMatchesRefresh] = useState(0);
   const [selectedNotice, setSelectedNotice] = useState<SaruwaNotice | null>(null);
   const [liveNoticeBanner, setLiveNoticeBanner] = useState<SaruwaNotice | null>(null);
   const [docModalState, setDocModalState] = useState<{
@@ -406,6 +409,72 @@ export default function App() {
     pushToast,
   ]);
 
+  // Publish minimal name-only matched pairs to public_matches once per pair (zero duplicate writes)
+  useEffect(() => {
+    if (!user || !user.emailVerified || myMutualMatches.length === 0) return;
+    let cancelled = false;
+
+    const syncPairs = async () => {
+      let changed = false;
+      for (const other of myMutualMatches) {
+        if (!other.ownerId || other.ownerId === user.uid) continue;
+        if (blockedUserIds.has(other.ownerId)) continue;
+        const myName =
+          matchedMineByPartnerId.get(other.id)?.name ??
+          myActiveListings[0]?.name ??
+          myListings[0]?.name ??
+          user.displayName ??
+          'शिक्षक';
+        const updated = await syncPublicMatchPair({
+          myUid: user.uid,
+          myName,
+          partnerUid: other.ownerId,
+          partnerName: other.name,
+        });
+        if (updated) changed = true;
+      }
+      if (!cancelled && changed) {
+        setPublicMatchesRefresh((n) => n + 1);
+      }
+    };
+
+    void syncPairs();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    user,
+    myMutualMatches,
+    blockedUserIds,
+    matchedMineByPartnerId,
+    myActiveListings,
+    myListings,
+  ]);
+
+  // Strict allowlist of UIDs eligible for private chat, audio call, and video call
+  const matchedPartnerUids = useMemo(() => {
+    const uids = new Set<string>();
+    allAllowedPartners.forEach((p) => {
+      if (p.ownerId) uids.add(p.ownerId);
+    });
+    incomingRequests.forEach((r) => {
+      if (r.status === 'accepted' && r.senderId) uids.add(r.senderId);
+    });
+    Object.values(contactRequests).forEach((req) => {
+      if (req.status === 'accepted') {
+        const listing = listings.find((l) => l.id === req.listingId);
+        if (listing?.ownerId) uids.add(listing.ownerId);
+      }
+    });
+    liveChats.forEach((c) => {
+      if (user) {
+        const otherId = c.uidA === user.uid ? c.uidB : c.uidA;
+        if (otherId) uids.add(otherId);
+      }
+    });
+    return uids;
+  }, [allAllowedPartners, incomingRequests, contactRequests, listings, liveChats, user]);
+
   // Guard: selected listing can only resolve if it belongs to this applicant or forms a valid 2/3/4-way loop
   const selectedListing = useMemo(() => {
     if (!selectedListingId) return null;
@@ -494,8 +563,12 @@ export default function App() {
         void handleSignIn();
         return;
       }
+      if (listing.isMine || !allowedPartnerIds.has(listing.id)) {
+        pushToast('च्याट म्याच भएका शिक्षकहरूबीच मात्र उपलब्ध छ।', 'warning');
+        return;
+      }
       const partner = buildChatPartner(listing);
-      if (!partner) {
+      if (!partner || blockedUserIds.has(partner.partnerId)) {
         pushToast('यो शिक्षकसँग च्याट उपलब्ध छैन।', 'warning');
         return;
       }
@@ -515,27 +588,34 @@ export default function App() {
       }
       setActiveChatPartner(partner);
     },
-    [user, buildChatPartner, pushToast, handleSignIn]
+    [user, allowedPartnerIds, blockedUserIds, buildChatPartner, pushToast, handleSignIn]
   );
 
   const handleOpenChatPartner = useCallback(
     (partner: ChatPartner) => {
-      if (user) {
-        const cid = makeChatId(user.uid, partner.partnerId);
-        const now = Date.now();
-        setSeenChatMap((prev) => {
-          const next = { ...prev, [cid]: now };
-          try {
-            window.localStorage.setItem(`shikshak_chat_seen_${user.uid}`, JSON.stringify(next));
-          } catch {
-            // Ignore
-          }
-          return next;
-        });
+      if (!user) {
+        pushToast('च्याट गर्न पहिले Google लगइन गर्नुहोस्।', 'warning');
+        void handleSignIn();
+        return;
       }
+      if (!matchedPartnerUids.has(partner.partnerId) || blockedUserIds.has(partner.partnerId)) {
+        pushToast('च्याट म्याच भएका शिक्षकहरूबीच मात्र उपलब्ध छ।', 'warning');
+        return;
+      }
+      const cid = makeChatId(user.uid, partner.partnerId);
+      const now = Date.now();
+      setSeenChatMap((prev) => {
+        const next = { ...prev, [cid]: now };
+        try {
+          window.localStorage.setItem(`shikshak_chat_seen_${user.uid}`, JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
       setActiveChatPartner(partner);
     },
-    [user]
+    [user, matchedPartnerUids, blockedUserIds, pushToast, handleSignIn]
   );
 
   const handleOpenTrackerForListing = useCallback(
@@ -671,6 +751,10 @@ export default function App() {
         void handleSignIn();
         return;
       }
+      if (!matchedPartnerUids.has(partner.partnerId) || blockedUserIds.has(partner.partnerId)) {
+        pushToast('अडियो वा भिडियो कल म्याच भएका शिक्षकहरूबीच मात्र उपलब्ध छ।', 'warning');
+        return;
+      }
       if (activeCallRef.current) {
         pushToast('पहिले नै अर्को कल चलिरहेको छ।', 'warning');
         return;
@@ -683,11 +767,15 @@ export default function App() {
         partner,
       });
     },
-    [user, pushToast, handleSignIn]
+    [user, matchedPartnerUids, blockedUserIds, pushToast, handleSignIn]
   );
 
   const handleStartCallForListing = useCallback(
     (listing: TransferListing, callType: CallType) => {
+      if (listing.isMine || !allowedPartnerIds.has(listing.id)) {
+        pushToast('अडियो वा भिडियो कल म्याच भएका शिक्षकहरूबीच मात्र उपलब्ध छ।', 'warning');
+        return;
+      }
       const partner = buildChatPartner(listing);
       if (!partner) {
         pushToast('यो शिक्षकसँग कल उपलब्ध छैन।', 'warning');
@@ -695,7 +783,7 @@ export default function App() {
       }
       handleStartCallForPartner(partner, callType);
     },
-    [buildChatPartner, handleStartCallForPartner, pushToast]
+    [allowedPartnerIds, buildChatPartner, handleStartCallForPartner, pushToast]
   );
 
   // Real-time incoming call listener (single-field query, no composite index needed)
@@ -1551,8 +1639,20 @@ export default function App() {
                                   req.requestId,
                                   req.recipientListingId,
                                   'accepted'
-                                ).then(() => {
+                                ).then(async () => {
                                   pushToast('सम्पर्क अनुरोध स्वीकार गरियो!', 'success');
+                                  if (user?.emailVerified) {
+                                    const updated = await syncPublicMatchPair({
+                                      myUid: user.uid,
+                                      myName: reqPartner.myName,
+                                      partnerUid: req.senderId,
+                                      partnerName: req.senderName,
+                                      forceCheck: true,
+                                    });
+                                    if (updated) {
+                                      setPublicMatchesRefresh((n) => n + 1);
+                                    }
+                                  }
                                 });
                               }}
                               className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
@@ -1656,6 +1756,9 @@ export default function App() {
             </div>
           )}
         </section>
+
+        {/* Public Matched Teacher Names List (Names ONLY — no PII, no chat/call for outsiders) */}
+        <PublicMatchesList refreshSignal={publicMatchesRefresh} />
 
         {/* Public / Applicant Saruwa Notices & Updates Section */}
         <section
