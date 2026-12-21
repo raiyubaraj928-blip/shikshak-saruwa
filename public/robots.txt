@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://shikshak-saruwa.vercel.app/sitemap.xml
+Sitemap: https://mutual-saruwa.vercel.app/sitemap.xml
