@@ -1,7 +1,9 @@
-const CACHE_NAME = 'shikshak-saruwa-v7';
+const CACHE_NAME = 'shikshak-saruwa-v8';
 const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v4';
 const MAX_DYNAMIC_ENTRIES = 60;
-// Ultra-light install footprint (<10KB) so Service Worker installs effortlessly on 2G/3G cellular data
+const NAVIGATE_TIMEOUT_MS = 3000;
+
+// Ultra-light install footprint (<10KB) so Service Worker installs reliably on 2G/3G data
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -19,6 +21,21 @@ async function trimCache(cacheName, maxEntries) {
   } catch {
     // Ignore cleanup errors
   }
+}
+
+function fetchWithTimeout(req, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('network-timeout')), timeoutMs);
+    fetch(req)
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
 }
 
 self.addEventListener('install', (event) => {
@@ -53,6 +70,18 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const saveData = req.headers.get('Save-Data') === 'on';
 
+  // Never intercept API streams, Firestore, Auth, or external third-party scripts
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.hostname.includes('firestore.googleapis.com') ||
+    url.hostname.includes('identitytoolkit.googleapis.com') ||
+    url.hostname.includes('securetoken.googleapis.com') ||
+    url.hostname.includes('firebase') ||
+    url.hostname.includes('accounts.google.com')
+  ) {
+    return;
+  }
+
   // Cache-first for Google Fonts (zero repeat cellular data usage)
   if (
     url.hostname === 'fonts.googleapis.com' ||
@@ -64,7 +93,7 @@ self.addEventListener('fetch', (event) => {
           if (cached) return cached;
           return fetch(req)
             .then((res) => {
-              if (res.ok) cache.put(req, res.clone());
+              if (res && res.ok) void cache.put(req, res.clone());
               return res;
             })
             .catch(() => cached || Response.error());
@@ -74,56 +103,79 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept API streams, Firestore, or Auth endpoints
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.hostname.includes('googleapis.com') ||
-    url.hostname.includes('firebase') ||
-    url.hostname.includes('google.com')
-  ) {
-    return;
-  }
+  // Only handle same-origin requests below
+  if (url.origin !== self.location.origin) return;
 
-  // Network-first with Navigation Preload for HTML (instant deploy updates + fallback when offline)
+  // Network-first with 3s timeout for HTML navigation:
+  // Fresh deploys load fast when online; slow/flaky 2G/3G falls back immediately to cached shell
   if (req.mode === 'navigate') {
     event.respondWith(
       (async () => {
+        const cache = await caches.open(CACHE_NAME);
         try {
           const preloaded = await event.preloadResponse;
-          if (preloaded) {
-            const clone = preloaded.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          if (preloaded && preloaded.ok) {
+            void cache.put('/', preloaded.clone());
             return preloaded;
           }
-          const res = await fetch(req);
-          const clone = res.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          const res = await fetchWithTimeout(req, NAVIGATE_TIMEOUT_MS);
+          if (res && res.ok) {
+            void cache.put('/', res.clone());
+          }
           return res;
         } catch {
-          return (await caches.match('/')) || Response.error();
+          const fallback = (await cache.match('/')) || (await caches.match(req));
+          if (fallback) {
+            // Silently refresh cached shell when network recovers
+            void fetch(req)
+              .then((fresh) => {
+                if (fresh && fresh.ok) void cache.put('/', fresh.clone());
+              })
+              .catch(() => undefined);
+            return fallback;
+          }
+          return Response.error();
         }
       })()
     );
     return;
   }
 
-  // Same-origin static assets: Cache-first in Data-Saver mode, Stale-While-Revalidate normally
-  if (url.origin === self.location.origin) {
+  // Content-hashed immutable bundles (/assets/*): STRICT Cache-First (saves ~320KB on every repeat visit!)
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(req).then((cached) => {
-          if (cached && saveData) return cached;
-          const networkFetch = fetch(req)
+          if (cached) return cached;
+          return fetch(req)
             .then((res) => {
-              if (res.ok) {
+              if (res && res.ok) {
                 void cache.put(req, res.clone()).then(() => trimCache(CACHE_NAME, MAX_DYNAMIC_ENTRIES));
               }
               return res;
             })
-            .catch(() => cached);
-          return cached || networkFetch;
+            .catch(() => cached || Response.error());
         })
       )
     );
+    return;
   }
+
+  // Other same-origin static files (icons, manifest): Cache-first in Save-Data mode, SWR otherwise
+  event.respondWith(
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req).then((cached) => {
+        if (cached && saveData) return cached;
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              void cache.put(req, res.clone()).then(() => trimCache(CACHE_NAME, MAX_DYNAMIC_ENTRIES));
+            }
+            return res;
+          })
+          .catch(() => cached || Response.error());
+        return cached || networkFetch;
+      })
+    )
+  );
 });
