@@ -54,7 +54,7 @@ export function Header({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
         <a
           href="#top"
-          className="flex items-center gap-2.5 text-white font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-md"
+          className="flex items-center gap-2.5 text-white font-bold text-sm sm:text-base xl:text-lg tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-md"
         >
           <img
             src="/icon.svg"
@@ -64,8 +64,8 @@ export function Header({
             decoding="async"
             className="w-9 h-9 rounded-lg object-cover shadow-sm ring-1 ring-white/30 shrink-0"
           />
-          <span className="hidden sm:inline">शिक्षक पारस्परिक सरुवा सहजीकरण</span>
-          <span className="sm:hidden">शिक्षक सरुवा</span>
+          <span className="hidden sm:inline">पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल</span>
+          <span className="sm:hidden">शिक्षक सरुवा पोर्टल</span>
         </a>
 
         <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-slate-200">

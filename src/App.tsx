@@ -1112,8 +1112,11 @@ export default function App() {
         <section className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 pb-1">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#172554] tracking-tight text-balance">
-              शिक्षक पारस्परिक सरुवा सहजीकरण
+              पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल
             </h1>
+            <p className="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">
+              Mutual Teacher Transfer Facilitation Portal
+            </p>
             <p className="text-sm sm:text-base text-slate-600 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
               <span>{toNepaliDigits(ADMIN_COUNTS.provinces)} प्रदेश</span>
               <span aria-hidden="true" className="text-slate-300">·</span>
@@ -1787,12 +1790,12 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-600">
           <div className="space-y-1">
             <p>
-              <strong className="text-slate-900">शिक्षक पारस्परिक सरुवा सहजीकरण</strong> — गोपनीयता
-              सुरक्षित सरुवा प्लेटफर्म। यहाँ तपाईंको विवरणसँग १००% पारस्परिक म्याच भएका शिक्षकहरू मात्र
-              देखिन्छन्।
+              <strong className="text-slate-900">पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल</strong>{' '}
+              (Mutual Teacher Transfer Facilitation Portal) — गोपनीयता सुरक्षित सरुवा प्लेटफर्म।
+              यहाँ तपाईंको विवरणसँग १००% पारस्परिक म्याच भएका शिक्षकहरू मात्र देखिन्छन्।
             </p>
             <p className="text-[11px] text-slate-500">
-              © २०२६ शिक्षक पारस्परिक सरुवा सहजीकरण · सर्वाधिकार सुरक्षित।
+              © २०२६ पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल · सर्वाधिकार सुरक्षित।
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">

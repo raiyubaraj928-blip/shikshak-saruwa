@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "शिक्षक पारस्परिक सरुवा सहजीकरण",
-  "short_name": "शिक्षक सरुवा",
-  "description": "नेपालका ७ प्रदेश, ७७ जिल्ला र ७५३ स्थानीय तहबीच शिक्षक पारस्परिक सरुवा सहजीकरण मोबाइल एप।",
+  "name": "पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल – Mutual Teacher Transfer Facilitation Portal",
+  "short_name": "शिक्षक सरुवा पोर्टल",
+  "description": "नेपालका ७ प्रदेश, ७७ जिल्ला र ७५३ स्थानीय तहबीच पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल (Mutual Teacher Transfer Facilitation Portal)।",
   "theme_color": "#0f766e",
   "background_color": "#0f766e",
   "display": "standalone",
