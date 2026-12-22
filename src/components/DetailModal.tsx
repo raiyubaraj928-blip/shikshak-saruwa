@@ -277,7 +277,9 @@ export function DetailModal({
           ) : isContactUnlocked ? (
             <div
               className={`${
-                matchScore === 80
+                matchScore === 50
+                  ? 'bg-amber-50/60 border-amber-200'
+                  : matchScore === 80
                   ? 'bg-sky-50/60 border-sky-200'
                   : 'bg-emerald-50/50 border-emerald-200'
               } border rounded-lg p-4 space-y-4`}
@@ -285,12 +287,20 @@ export function DetailModal({
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div
                   className={`flex items-center gap-2 text-sm font-bold ${
-                    matchScore === 80 ? 'text-sky-900' : 'text-emerald-900'
+                    matchScore === 50
+                      ? 'text-amber-900'
+                      : matchScore === 80
+                      ? 'text-sky-900'
+                      : 'text-emerald-900'
                   }`}
                 >
                   <ShieldCheck
                     className={`w-4 h-4 shrink-0 ${
-                      matchScore === 80 ? 'text-sky-700' : 'text-emerald-700'
+                      matchScore === 50
+                        ? 'text-amber-700'
+                        : matchScore === 80
+                        ? 'text-sky-700'
+                        : 'text-emerald-700'
                     }`}
                   />
                   <span>
@@ -298,7 +308,9 @@ export function DetailModal({
                       ? '१००% पारस्परिक म्याच — पूर्ण सम्पर्क विवरण अनलक'
                       : matchScore === 80
                       ? '८०% नजिकको जिल्लान्तर म्याच — पूर्ण सम्पर्क विवरण अनलक'
-                      : 'अनुरोध स्वीकृत — पूर्ण सम्पर्क विवरण अनलक'}
+                      : matchScore === 50
+                      ? '५०% जिल्ला स्तरको म्याच — पूर्ण सम्पर्क विवरण अनलक'
+                      : 'म्याच अनलक — पूर्ण सम्पर्क विवरण'}
                   </span>
                 </div>
               </div>
@@ -326,8 +338,9 @@ export function DetailModal({
               <p className="text-xs text-slate-600 leading-relaxed">
                 {matchScore === 50 ? (
                   <>
-                    यो <strong>५०% जिल्ला स्तरको म्याच</strong> को कुराकानी अनुरोध स्वीकार भएको हुँदा{' '}
-                    <strong>च्याट, अडियो कल, भिडियो कल</strong> र अनुसूची–१७ सुविधा खुला गरिएको छ।
+                    यो <strong>५०% जिल्ला स्तरको म्याच</strong>
+                    {matchReason ? ` (${matchReason})` : ''} भएको हुँदा यो शिक्षकसँग सिधै एपभित्र{' '}
+                    <strong>च्याट, अडियो कल, भिडियो कल</strong> र अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
                   </>
                 ) : (
                   <>

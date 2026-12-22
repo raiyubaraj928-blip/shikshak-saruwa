@@ -91,7 +91,8 @@ export async function fetchPublicMatches(): Promise<{
             const nameB = String(data.nameB ?? '').trim();
             const matchedAt = String(data.matchedAt ?? '').trim();
             const rawScore = Number(data.matchScore);
-            const matchScore: 100 | 80 = rawScore === 80 ? 80 : 100;
+            const matchScore: 100 | 80 | 50 =
+              rawScore === 50 ? 50 : rawScore === 80 ? 80 : 100;
             return {
               pairId: d.id,
               nameA,
@@ -134,10 +135,16 @@ export async function syncPublicMatchPair(params: {
   myName: string;
   partnerUid: string;
   partnerName: string;
-  matchScore: 100 | 80;
+  matchScore: 100 | 80 | 50;
   forceCheck?: boolean;
 }): Promise<boolean> {
-  if (params.matchScore !== 100 && params.matchScore !== 80) return false;
+  if (
+    params.matchScore !== 100 &&
+    params.matchScore !== 80 &&
+    params.matchScore !== 50
+  ) {
+    return false;
+  }
   const myUid = params.myUid.trim();
   const partnerUid = params.partnerUid.trim();
   if (!myUid || !partnerUid || myUid === partnerUid) return false;
@@ -189,9 +196,13 @@ export async function syncPublicMatchPair(params: {
       });
     } else {
       const existing = snap.data();
-      const existingScore = Number(existing.matchScore) === 80 ? 80 : 100;
-      const nextScore: 100 | 80 =
-        existingScore === 100 || params.matchScore === 100 ? 100 : 80;
+      const rawExisting = Number(existing.matchScore);
+      const existingScore: 100 | 80 | 50 =
+        rawExisting === 50 ? 50 : rawExisting === 80 ? 80 : 100;
+      const nextScore: 100 | 80 | 50 = Math.max(
+        existingScore,
+        params.matchScore
+      ) as 100 | 80 | 50;
       if (
         existing.nameA !== ordered.nameA ||
         existing.nameB !== ordered.nameB ||
@@ -213,8 +224,10 @@ export async function syncPublicMatchPair(params: {
     const currentList =
       existingCache && Array.isArray(existingCache.value) ? existingCache.value : [];
     const prevItem = currentList.find((item) => item.pairId === pairId);
-    const mergedScore: 100 | 80 =
-      prevItem?.matchScore === 100 || params.matchScore === 100 ? 100 : 80;
+    const mergedScore: 100 | 80 | 50 = Math.max(
+      prevItem?.matchScore ?? 0,
+      params.matchScore
+    ) as 100 | 80 | 50;
     const withoutThis = currentList.filter((item) => item.pairId !== pairId);
     const updatedList: PublicMatchRecord[] = [
       {

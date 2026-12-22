@@ -285,8 +285,7 @@ export default function App() {
   );
 
   // STRICT APPLICANT-ONLY VISIBILITY WITH 100% / 80% / 50% SCORING:
-  // - 100% & 80% direct matches + 3/4-way loops: auto-unlocked chat/audio/video.
-  // - 50% district-level matches: visible so teacher can send a Request; chat/call unlock ONLY after acceptance.
+  // - 100%, 80% & 50% direct matches + 3/4-way loops: auto-unlocked chat/audio/video.
   const {
     myMutualMatches,
     myMutualMatchIds,
@@ -364,8 +363,8 @@ export default function App() {
         if (bestEval.score === 100) counts.exact += 1;
         else if (bestEval.score === 80) counts.close += 1;
         else counts.district += 1;
-        // 80% and 100% auto-unlock chat/audio/video; 50% waits for Request acceptance
-        registerAllowed(other, bestMine, bestEval.score >= 80);
+        // 100%, 80%, and 50% all auto-unlock chat/audio/video
+        registerAllowed(other, bestMine, bestEval.score >= 50);
       }
     }
 
@@ -396,7 +395,7 @@ export default function App() {
         threeWay.push(loop);
         loop.members.forEach((m) => {
           registerLoopMemberEval(m, loop.score, loop.reason);
-          registerAllowed(m, mine, loop.score >= 80);
+          registerAllowed(m, mine, loop.score >= 50);
         });
       }
 
@@ -405,7 +404,7 @@ export default function App() {
         fourWay.push(loop);
         loop.members.forEach((m) => {
           registerLoopMemberEval(m, loop.score, loop.reason);
-          registerAllowed(m, mine, loop.score >= 80);
+          registerAllowed(m, mine, loop.score >= 50);
         });
       }
     }
@@ -427,7 +426,7 @@ export default function App() {
     };
   }, [activeListings, myActiveListings, blockedUserIds]);
 
-  // Partner listing IDs with unlocked chat/audio/video (100%, 80%, 3/4-way loops >= 80%, OR accepted 50% request)
+  // Partner listing IDs with unlocked chat/audio/video (100%, 80%, 50%, 3/4-way loops, or accepted request)
   const unlockedPartnerIds = useMemo(() => {
     const ids = new Set<string>(autoUnlockedPartnerIds);
     for (const other of allAllowedPartners) {
@@ -469,7 +468,7 @@ export default function App() {
     [myListings, allAllowedPartners]
   );
 
-  // Automatically notify applicant when a new 100% or 80% match exists for their active profile
+  // Automatically notify applicant when a new 100%, 80%, or 50% match exists for their active profile
   useEffect(() => {
     if (myActiveListings.length === 0) return;
 
@@ -482,7 +481,7 @@ export default function App() {
       activeListings.forEach((other) => {
         if (other.id === mine.id || other.isMine) return;
         const evaluation = evaluateMutualMatchScore(mine, other);
-        if (evaluation.score < 80) return;
+        if (evaluation.score < 50) return;
         const notifId = `${mine.id}::${other.id}`;
         if (existingIds.has(notifId) || dismissedIds.has(notifId)) return;
         existingIds.add(notifId);
@@ -498,7 +497,9 @@ export default function App() {
           message:
             evaluation.score === 100
               ? 'तपाईंको पालिकामा नयाँ १००% पारस्परिक म्याच भेटियो!'
-              : 'नजिकको जिल्लान्तरमा नयाँ ८०% म्याच भेटियो!',
+              : evaluation.score === 80
+              ? 'नजिकको जिल्लान्तरमा नयाँ ८०% म्याच भेटियो!'
+              : 'नयाँ ५०% जिल्ला स्तरको म्याच भेटियो!',
           createdAt: today,
           read: false,
         });
@@ -518,7 +519,7 @@ export default function App() {
     pushToast,
   ]);
 
-  // Publish minimal name-only matched pairs to public_matches STRICTLY for 80% and 100% matches
+  // Publish minimal name-only matched pairs to public_matches for 50%, 80%, and 100% matches
   useEffect(() => {
     if (!user || !user.emailVerified || myMutualMatches.length === 0) return;
     let cancelled = false;
@@ -527,7 +528,10 @@ export default function App() {
       let changed = false;
       for (const other of myMutualMatches) {
         const evalResult = matchEvalByPartnerId.get(other.id);
-        if (!evalResult || (evalResult.score !== 100 && evalResult.score !== 80)) {
+        if (
+          !evalResult ||
+          (evalResult.score !== 100 && evalResult.score !== 80 && evalResult.score !== 50)
+        ) {
           continue;
         }
         if (!other.ownerId || other.ownerId === user.uid) continue;
@@ -615,12 +619,12 @@ export default function App() {
     if (selectedListing.isMine) {
       if (selectedListing.isHidden) return [];
       return myMutualMatches.filter(
-        (other) => evaluateMutualMatchScore(selectedListing, other).score >= 80
+        (other) => evaluateMutualMatchScore(selectedListing, other).score >= 50
       );
     }
     if (!myMutualMatchIds.has(selectedListing.id)) return [];
     const evalScore = matchEvalByPartnerId.get(selectedListing.id)?.score ?? 0;
-    if (evalScore < 80) return [];
+    if (evalScore < 50) return [];
     const pairedMine = matchedMineByPartnerId.get(selectedListing.id);
     return pairedMine ? [pairedMine] : [];
   }, [
@@ -684,7 +688,7 @@ export default function App() {
     const partner =
       mine && !mine.isHidden
         ? myMutualMatches.find(
-            (other) => evaluateMutualMatchScore(mine, other).score >= 80
+            (other) => evaluateMutualMatchScore(mine, other).score >= 50
           ) ?? null
         : null;
     setDocModalState({ isOpen: true, source: mine, partner });
@@ -718,7 +722,7 @@ export default function App() {
       }
       if (listing.isMine || !unlockedPartnerIds.has(listing.id)) {
         pushToast(
-          '५०% म्याचमा पहिले कुराकानी अनुरोध स्वीकार हुनुपर्छ। च्याट/कल ८०% वा १००% म्याचमा स्वतः खुल्छ।',
+          'यो शिक्षकसँग च्याट गर्न म्याच हुन आवश्यक छ।',
           'warning'
         );
         return;
@@ -977,7 +981,7 @@ export default function App() {
     (listing: TransferListing, callType: CallType) => {
       if (listing.isMine || !unlockedPartnerIds.has(listing.id)) {
         pushToast(
-          '५०% म्याचमा पहिले कुराकानी अनुरोध स्वीकार हुनुपर्छ। अडियो/भिडियो कल ८०% वा १००% म्याचमा स्वतः खुल्छ।',
+          'यो शिक्षकसँग अडियो/भिडियो कल गर्न म्याच हुन आवश्यक छ।',
           'warning'
         );
         return;
@@ -1100,7 +1104,7 @@ export default function App() {
     const otherActive = activeListings.filter((l) => l.id !== savedListing.id);
     const matchedPartners = otherActive
       .map((other) => ({ partner: other, evaluation: evaluateMutualMatchScore(savedListing, other) }))
-      .filter((x) => x.evaluation.score >= 80)
+      .filter((x) => x.evaluation.score >= 50)
       .sort((a, b) => b.evaluation.score - a.evaluation.score);
 
     if (isEditing) {
@@ -1117,7 +1121,7 @@ export default function App() {
             .join(', '),
         });
         pushToast(
-          `विवरण अपडेट भयो! ${toNepaliDigits(matchedPartners.length)} वटा ८०%/१००% म्याच भेटियो!`,
+          `विवरण अपडेट भयो! ${toNepaliDigits(matchedPartners.length)} वटा म्याच भेटियो!`,
           'success'
         );
       } else {
@@ -1404,7 +1408,7 @@ export default function App() {
               <div>
                 <h2 className="text-base font-bold text-emerald-950">
                   बधाई छ! तपाईंको आवेदनसँग {toNepaliDigits(instantMatchBanner.count)} वटा
-                  ८०% वा १००% पारस्परिक म्याच फेला पर्यो!
+                  ५०%, ८०% वा १००% पारस्परिक म्याच फेला पर्यो!
                 </h2>
                 <p className="text-sm text-emerald-800 mt-0.5">
                   म्याच भएका शिक्षक: {instantMatchBanner.summary}
@@ -1909,7 +1913,9 @@ export default function App() {
                                     const evalResult = matchEvalByPartnerId.get(req.senderListingId);
                                     if (
                                       evalResult &&
-                                      (evalResult.score === 100 || evalResult.score === 80)
+                                      (evalResult.score === 100 ||
+                                        evalResult.score === 80 ||
+                                        evalResult.score === 50)
                                     ) {
                                       const updated = await syncPublicMatchPair({
                                         myUid: user.uid,
@@ -2005,7 +2011,7 @@ export default function App() {
                   </span>
                   <span aria-hidden="true" className="text-slate-300">·</span>
                   <span className="font-semibold text-amber-800">
-                    ५०% जिल्ला स्तर (अनुरोध आवश्यक): {toNepaliDigits(matchCountsByScore.district)}
+                    ५०% जिल्ला स्तर: {toNepaliDigits(matchCountsByScore.district)}
                   </span>
                 </p>
               )}
@@ -2098,7 +2104,7 @@ export default function App() {
             <p>
               <strong className="text-slate-900">पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल</strong>{' '}
               (Mutual Teacher Transfer Facilitation Portal) — गोपनीयता सुरक्षित सरुवा प्लेटफर्म।
-              यहाँ तपाईंको विवरणसँग मिल्ने १००%, ८०% (स्वतः च्याट/कल) र ५०% (अनुरोध स्वीकार भएपछि च्याट/कल) म्याचहरू मात्र देखिन्छन्।
+              यहाँ तपाईंको विवरणसँग मिल्ने १००%, ८०% र ५०% म्याचहरू मात्र देखिन्छन् र सबैमा च्याट, अडियो र भिडियो कल स्वतः खुल्छ।
             </p>
             <p className="text-[11px] sm:text-xs font-medium text-slate-700">
               यो एक स्वतन्त्र शिक्षक पारस्परिक सरुवा सहजीकरण पोर्टल मात्र हो। यसको कुनै पनि सरकारी निकायसँग आधिकारिक सम्बन्ध छैन।
@@ -2214,7 +2220,7 @@ export default function App() {
               partner:
                 partner ??
                 myMutualMatches.find(
-                  (m) => evaluateMutualMatchScore(listing, m).score >= 80
+                  (m) => evaluateMutualMatchScore(listing, m).score >= 50
                 ) ??
                 null,
             });

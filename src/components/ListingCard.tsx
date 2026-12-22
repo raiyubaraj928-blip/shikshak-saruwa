@@ -240,11 +240,13 @@ export function ListingCard({
         </div>
       )}
 
-      {/* Full contact & document strip unlocked on 100%, 80%, or accepted 50% match */}
+      {/* Full contact & document strip unlocked on 100%, 80%, and 50% match */}
       {showFullContact && !listing.isMine && (
         <div
           className={`${
-            effectiveScore === 80
+            effectiveScore === 50
+              ? 'bg-amber-50/80 border-amber-200'
+              : effectiveScore === 80
               ? 'bg-sky-50/80 border-sky-200'
               : 'bg-emerald-50/80 border-emerald-200'
           } border rounded-lg p-3 space-y-2.5`}
@@ -252,14 +254,20 @@ export function ListingCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`text-[11px] font-bold ${
-                effectiveScore === 80 ? 'text-sky-900' : 'text-emerald-900'
+                effectiveScore === 50
+                  ? 'text-amber-900'
+                  : effectiveScore === 80
+                  ? 'text-sky-900'
+                  : 'text-emerald-900'
               }`}
             >
               {effectiveScore === 100
                 ? 'सम्पर्क नम्बर (१००% म्याच अनलक)'
                 : effectiveScore === 80
                 ? 'सम्पर्क नम्बर (८०% म्याच अनलक)'
-                : 'सम्पर्क नम्बर (अनुरोध स्वीकृत · अनलक)'}
+                : effectiveScore === 50
+                ? 'सम्पर्क नम्बर (५०% म्याच अनलक)'
+                : 'सम्पर्क नम्बर (म्याच अनलक)'}
             </span>
             <a
               href={`tel:${listing.phone.replace(/[^\d+]/g, '')}`}
@@ -349,14 +357,14 @@ export function ListingCard({
         </div>
       )}
 
-      {/* Request gate for 50% district-level match before acceptance */}
+      {/* Fallback request gate only if a 50% match is not yet unlocked */}
       {!showFullContact && !listing.isMine && effectiveScore === 50 && (
         <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-3 space-y-2">
           <div className="flex items-start gap-1.5 text-xs text-amber-950 leading-relaxed">
             <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
             <span>
-              <strong>५०% जिल्ला स्तरको म्याच:</strong> सुरक्षाको लागि सीधा च्याट र कल बन्द छ। पहिले{' '}
-              <strong>कुराकानी अनुरोध (Request)</strong> पठाउनुहोस् — स्वीकार भएपछि च्याट र अडियो/भिडियो कल खुल्छ।
+              <strong>५०% जिल्ला स्तरको म्याच:</strong> च्याट र अडियो/भिडियो कल खोल्न{' '}
+              <strong>कुराकानी अनुरोध (Request)</strong> पठाउनुहोस्।
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">

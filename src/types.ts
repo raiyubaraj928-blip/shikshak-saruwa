@@ -271,5 +271,5 @@ export interface PublicMatchRecord {
   nameA: string;
   nameB: string;
   matchedAt: string;
-  matchScore?: 100 | 80;
+  matchScore?: 100 | 80 | 50;
 }

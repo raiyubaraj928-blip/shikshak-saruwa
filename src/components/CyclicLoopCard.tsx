@@ -75,7 +75,7 @@ export function CyclicLoopCard({
   ].join(' ➔ ');
 
   const isMemberUnlocked = (member: TransferListing) =>
-    score >= 80 || Boolean(unlockedMemberIds?.has(member.id));
+    score >= 50 || Boolean(unlockedMemberIds?.has(member.id));
 
   const groupMessage = [
     `नमस्कार साथीहरू! शिक्षक पारस्परिक सरुवा सहजीकरणमा हामी ${wayCount} जनाबीच ${toNepaliDigits(score)}% चक्रीय म्याच (${transferScopeLabel}) फेला परेको छ:`,
@@ -266,7 +266,7 @@ export function CyclicLoopCard({
                   </p>
                 </div>
 
-                {/* Contact / Chat / Call: auto-unlocked on 80%/100%, Request-gated on 50% */}
+                {/* Contact / Chat / Call: auto-unlocked on 50%/80%/100% */}
                 <div className="mt-auto pt-2 border-t border-slate-200/80 space-y-1.5">
                   {isMemberUnlocked(member) ? (
                     <>

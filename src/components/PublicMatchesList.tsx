@@ -63,7 +63,7 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed flex items-start gap-1.5">
             <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
             <span>
-              सुरक्षा र गोपनीयताका लागि यहाँ <strong>८०% र १००% म्याच भएका जोडीको नाम मात्र</strong> सार्वजनिक रूपमा देखाइन्छ —
+              सुरक्षा र गोपनीयताका लागि यहाँ <strong>५०%, ८०% र १००% म्याच भएका जोडीको नाम मात्र</strong> सार्वजनिक रूपमा देखाइन्छ —
               फोन, इमेल, विद्यालय, च्याट, अडियो वा भिडियो कल सम्बन्धित म्याच भएका शिक्षकहरूबीच मात्र निजी रूपमा खुल्छ।
             </span>
           </p>
@@ -112,7 +112,9 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
               <div className="flex items-center gap-1.5 shrink-0">
                 <span
                   className={`text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
-                    pair.matchScore === 80
+                    pair.matchScore === 50
+                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                      : pair.matchScore === 80
                       ? 'bg-sky-100 text-sky-800 border border-sky-200'
                       : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                   }`}
