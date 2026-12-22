@@ -296,13 +296,14 @@
     },
     "PublicMatch": {
       "title": "Public Matched Pair Name",
-      "description": "Minimal publicly visible matched teacher pair names with no phone, email, school, or chat/call access.",
+      "description": "Minimal publicly visible matched teacher pair names (80% or 100% matches only) with no phone, email, school, or chat/call access.",
       "type": "object",
       "properties": {
         "uidA": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "uidB": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "nameA": { "type": "string", "minLength": 1, "maxLength": 120 },
         "nameB": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "matchScore": { "type": "integer", "enum": [80, 100] },
         "isPublic": { "type": "boolean" },
         "matchedAt": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },

@@ -331,12 +331,13 @@ service cloud.firestore {
 
     function isValidPublicMatch(data) {
       return data.keys().hasAll(['uidA', 'uidB', 'nameA', 'nameB', 'isPublic', 'matchedAt', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uidA', 'uidB', 'nameA', 'nameB', 'isPublic', 'matchedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uidA', 'uidB', 'nameA', 'nameB', 'matchScore', 'isPublic', 'matchedAt', 'createdAt', 'updatedAt'])
         && isValidId(data.uidA)
         && isValidId(data.uidB)
         && data.uidA != data.uidB
         && data.nameA is string && data.nameA.size() >= 1 && data.nameA.size() <= 120
         && data.nameB is string && data.nameB.size() >= 1 && data.nameB.size() <= 120
+        && (!('matchScore' in data) || (data.matchScore is int && data.matchScore in [80, 100]))
         && data.isPublic is bool
         && data.matchedAt is string && data.matchedAt.size() >= 4 && data.matchedAt.size() <= 40
         && data.createdAt is timestamp
@@ -747,7 +748,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             (request.auth.uid == existing().uidA || request.auth.uid == existing().uidB) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['nameA', 'nameB', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['nameA', 'nameB', 'matchScore', 'updatedAt'])
           )
         );
       allow delete: if isVerified() && isValidId(pairId)

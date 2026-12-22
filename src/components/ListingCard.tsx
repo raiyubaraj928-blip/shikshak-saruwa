@@ -7,14 +7,16 @@ import {
   FileText,
   Flag,
   Info,
+  Lock,
   MessageCircle,
   Pencil,
   Phone,
+  Send,
   Trash2,
   Video,
 } from 'lucide-react';
 import { formatWardLabel, toNepaliDigits } from '../data/nepalAdminData';
-import type { TransferListing } from '../types';
+import type { MatchScore, TransferListing } from '../types';
 import { buildWhatsAppUrl } from '../utils/privacy';
 import { MatchedToggleSwitch } from './MatchedToggleSwitch';
 
@@ -23,8 +25,12 @@ interface ListingCardProps {
   isSaved: boolean;
   mutualPartnerCount: number;
   matchKind: 'exact' | 'partial' | 'none';
+  matchScore?: MatchScore;
+  matchReason?: string;
   partialReason?: string;
   hasRequestedContact?: boolean;
+  contactRequestStatus?: 'pending' | 'accepted' | 'declined' | null;
+  incomingRequestStatus?: 'pending' | 'accepted' | 'declined' | null;
   showFullContact?: boolean;
   onViewDetails: (listing: TransferListing) => void;
   onToggleSave: (id: string) => void;
@@ -33,6 +39,8 @@ interface ListingCardProps {
   onOpenDocuments?: (listing: TransferListing) => void;
   onStartChat?: (listing: TransferListing) => void;
   onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
+  onSendRequest?: (listing: TransferListing) => void;
+  onOpenIncomingRequests?: () => void;
   onOpenTracker?: (listing: TransferListing) => void;
   onReportBlock?: (listing: TransferListing) => void;
   onRequestDelete: (listing: TransferListing) => void;
@@ -43,8 +51,12 @@ export function ListingCard({
   isSaved,
   mutualPartnerCount,
   matchKind,
+  matchScore,
+  matchReason,
   partialReason,
   hasRequestedContact = false,
+  contactRequestStatus = null,
+  incomingRequestStatus = null,
   showFullContact = false,
   onViewDetails,
   onToggleSave,
@@ -53,15 +65,22 @@ export function ListingCard({
   onOpenDocuments,
   onStartChat,
   onStartCall,
+  onSendRequest,
+  onOpenIncomingRequests,
   onOpenTracker,
   onReportBlock,
   onRequestDelete,
 }: ListingCardProps) {
+  const effectiveScore: MatchScore =
+    matchScore ?? (matchKind === 'exact' ? 100 : 0);
+
   const borderClass = listing.isHidden
     ? 'border-slate-300 bg-slate-50/90 opacity-90'
-    : matchKind === 'exact'
+    : effectiveScore === 100
     ? 'border-emerald-500 bg-emerald-50/25'
-    : matchKind === 'partial'
+    : effectiveScore === 80
+    ? 'border-sky-500 bg-sky-50/25'
+    : effectiveScore === 50 || matchKind === 'partial'
     ? 'border-amber-400 bg-amber-50/25'
     : 'border-slate-200 bg-white';
 
@@ -75,14 +94,28 @@ export function ListingCard({
           <EyeOff className="w-3.5 h-3.5 shrink-0" />
           <span>सरुवा मिल्यो · सार्वजनिक लिस्टबाट लुकाइएको</span>
         </div>
-      ) : matchKind === 'exact' ? (
+      ) : effectiveScore === 100 ? (
         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-200 rounded-md px-2.5 py-1.5 self-start">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>१००% पारस्परिक म्याच (Exact Palika Match)</span>
+          <span>१००% पारस्परिक म्याच (पूर्ण पालिका मिलान)</span>
+        </div>
+      ) : effectiveScore === 80 ? (
+        <div className="flex items-start gap-1.5 text-xs font-bold text-sky-900 bg-sky-100/90 border border-sky-200 rounded-md px-2.5 py-1.5 self-start">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-sky-700" />
+          <span>
+            ८०% म्याच (नजिकको जिल्लान्तर){matchReason ? ` · ${matchReason}` : ''}
+          </span>
+        </div>
+      ) : effectiveScore === 50 ? (
+        <div className="flex items-start gap-1.5 text-xs font-bold text-amber-900 bg-amber-100/90 border border-amber-300 rounded-md px-2.5 py-1.5 self-start">
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+          <span>
+            ५०% म्याच (जिल्ला स्तरको){matchReason ? ` · ${matchReason}` : ''}
+          </span>
         </div>
       ) : null}
 
-      {matchKind === 'partial' && partialReason && (
+      {matchKind === 'partial' && effectiveScore === 0 && partialReason && (
         <div className="flex items-start gap-1.5 text-xs font-semibold text-amber-900 bg-amber-100/80 border border-amber-200 rounded-md px-2.5 py-1.5 self-start">
           <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>आंशिक म्याच · {partialReason}</span>
@@ -207,12 +240,26 @@ export function ListingCard({
         </div>
       )}
 
-      {/* Full contact & document strip unlocked strictly on 100% mutual match */}
+      {/* Full contact & document strip unlocked on 100%, 80%, or accepted 50% match */}
       {showFullContact && !listing.isMine && (
-        <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-3 space-y-2.5">
+        <div
+          className={`${
+            effectiveScore === 80
+              ? 'bg-sky-50/80 border-sky-200'
+              : 'bg-emerald-50/80 border-emerald-200'
+          } border rounded-lg p-3 space-y-2.5`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-emerald-900">
-              सम्पर्क नम्बर (१००% म्याच अनलक)
+            <span
+              className={`text-[11px] font-bold ${
+                effectiveScore === 80 ? 'text-sky-900' : 'text-emerald-900'
+              }`}
+            >
+              {effectiveScore === 100
+                ? 'सम्पर्क नम्बर (१००% म्याच अनलक)'
+                : effectiveScore === 80
+                ? 'सम्पर्क नम्बर (८०% म्याच अनलक)'
+                : 'सम्पर्क नम्बर (अनुरोध स्वीकृत · अनलक)'}
             </span>
             <a
               href={`tel:${listing.phone.replace(/[^\d+]/g, '')}`}
@@ -256,7 +303,9 @@ export function ListingCard({
             <a
               href={buildWhatsAppUrl(
                 listing.phone,
-                `नमस्कार ${listing.name} ज्यू, शिक्षक पारस्परिक सरुवा सहजीकरणमा हामीबीच १००% पारस्परिक म्याच भेटिएको छ। सरुवा प्रक्रियाका लागि कुराकानी गर्न चाहन्छु।`
+                `नमस्कार ${listing.name} ज्यू, शिक्षक पारस्परिक सरुवा सहजीकरणमा हामीबीच ${toNepaliDigits(
+                  effectiveScore || 100
+                )}% पारस्परिक म्याच भेटिएको छ। सरुवा प्रक्रियाका लागि कुराकानी गर्न चाहन्छु।`
               )}
               target="_blank"
               rel="noopener noreferrer"
@@ -300,6 +349,49 @@ export function ListingCard({
         </div>
       )}
 
+      {/* Request gate for 50% district-level match before acceptance */}
+      {!showFullContact && !listing.isMine && effectiveScore === 50 && (
+        <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-3 space-y-2">
+          <div className="flex items-start gap-1.5 text-xs text-amber-950 leading-relaxed">
+            <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+            <span>
+              <strong>५०% जिल्ला स्तरको म्याच:</strong> सुरक्षाको लागि सीधा च्याट र कल बन्द छ। पहिले{' '}
+              <strong>कुराकानी अनुरोध (Request)</strong> पठाउनुहोस् — स्वीकार भएपछि च्याट र अडियो/भिडियो कल खुल्छ।
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {incomingRequestStatus === 'pending' && onOpenIncomingRequests ? (
+              <button
+                type="button"
+                onClick={onOpenIncomingRequests}
+                className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                उहाँको अनुरोध स्वीकार गर्नुहोस्
+              </button>
+            ) : contactRequestStatus === 'pending' || hasRequestedContact ? (
+              <span className="inline-flex items-center gap-1.5 bg-white border border-amber-300 text-amber-900 text-xs font-semibold px-3 py-1.5 rounded-md">
+                <CheckCircle2 className="w-3.5 h-3.5 text-amber-700" />
+                अनुरोध पठाइयो · स्वीकृति प्रतीक्षारत
+              </span>
+            ) : contactRequestStatus === 'declined' ? (
+              <span className="inline-flex items-center gap-1.5 bg-white border border-red-200 text-red-700 text-xs font-semibold px-3 py-1.5 rounded-md">
+                अनुरोध अस्वीकार गरिएको
+              </span>
+            ) : onSendRequest && listing.ownerId ? (
+              <button
+                type="button"
+                onClick={() => onSendRequest(listing)}
+                className="inline-flex items-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                कुराकानी अनुरोध पठाउनुहोस्
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {/* Footer Actions */}
       <div className="mt-auto pt-1 flex flex-wrap items-center justify-between gap-2">
         <button
@@ -331,14 +423,14 @@ export function ListingCard({
               आवेदन हटाउनुहोस्
             </button>
           </div>
-        ) : hasRequestedContact ? (
+        ) : hasRequestedContact || contactRequestStatus === 'pending' ? (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 whitespace-nowrap">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             अनुरोध पठाइयो
           </span>
         ) : mutualPartnerCount > 0 ? (
           <span className="text-xs text-emerald-800 font-semibold tabular-nums whitespace-nowrap">
-            १००% मिल्ने जोडी: {toNepaliDigits(mutualPartnerCount)}
+            मिल्ने जोडी: {toNepaliDigits(mutualPartnerCount)}
           </span>
         ) : (
           <span className="text-xs text-slate-500 whitespace-nowrap">

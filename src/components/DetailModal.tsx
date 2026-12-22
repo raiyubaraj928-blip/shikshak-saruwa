@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatWardLabel, toNepaliDigits } from '../data/nepalAdminData';
-import type { ContactRequestRecord, TransferListing } from '../types';
+import type { ContactRequestRecord, MatchScore, TransferListing } from '../types';
 import { buildViberUrl, buildWhatsAppUrl, maskPhoneNumber } from '../utils/privacy';
 import { MatchedToggleSwitch } from './MatchedToggleSwitch';
 
@@ -24,7 +24,11 @@ interface DetailModalProps {
   listing: TransferListing | null;
   mutualPartners: TransferListing[];
   isContactUnlocked: boolean;
+  matchScore?: MatchScore;
+  matchReason?: string;
   contactRequest: ContactRequestRecord | null;
+  incomingRequestStatus?: 'pending' | 'accepted' | 'declined' | null;
+  onOpenIncomingRequests?: () => void;
   onSendContactRequest: (listingId: string, note: string) => void;
   onCancelContactRequest: (listingId: string) => void;
   onToggleHidden?: (id: string) => void;
@@ -42,7 +46,11 @@ export function DetailModal({
   listing,
   mutualPartners,
   isContactUnlocked,
+  matchScore = 0,
+  matchReason = '',
   contactRequest,
+  incomingRequestStatus = null,
+  onOpenIncomingRequests,
   onSendContactRequest,
   onCancelContactRequest,
   onToggleHidden,
@@ -267,11 +275,31 @@ export function DetailModal({
               )}
             </div>
           ) : isContactUnlocked ? (
-            <div className="bg-emerald-50/50 border border-emerald-200 rounded-lg p-4 space-y-4">
+            <div
+              className={`${
+                matchScore === 80
+                  ? 'bg-sky-50/60 border-sky-200'
+                  : 'bg-emerald-50/50 border-emerald-200'
+              } border rounded-lg p-4 space-y-4`}
+            >
               <div className="flex items-start justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2 text-sm font-bold text-emerald-900">
-                  <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>१००% पारस्परिक म्याच — पूर्ण सम्पर्क विवरण अनलक</span>
+                <div
+                  className={`flex items-center gap-2 text-sm font-bold ${
+                    matchScore === 80 ? 'text-sky-900' : 'text-emerald-900'
+                  }`}
+                >
+                  <ShieldCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      matchScore === 80 ? 'text-sky-700' : 'text-emerald-700'
+                    }`}
+                  />
+                  <span>
+                    {matchScore === 100
+                      ? '१००% पारस्परिक म्याच — पूर्ण सम्पर्क विवरण अनलक'
+                      : matchScore === 80
+                      ? '८०% नजिकको जिल्लान्तर म्याच — पूर्ण सम्पर्क विवरण अनलक'
+                      : 'अनुरोध स्वीकृत — पूर्ण सम्पर्क विवरण अनलक'}
+                  </span>
                 </div>
               </div>
 
@@ -296,8 +324,18 @@ export function DetailModal({
               </div>
 
               <p className="text-xs text-slate-600 leading-relaxed">
-                तपाईंको प्रोफाइलसँग तह, विषय र पालिका दुवै तर्फबाट <strong>१००% पारस्परिक म्याच</strong> भएको हुँदा
-                यो शिक्षकसँग सिधै एपभित्र <strong>च्याट, अडियो कल, भिडियो कल</strong> वा अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
+                {matchScore === 50 ? (
+                  <>
+                    यो <strong>५०% जिल्ला स्तरको म्याच</strong> को कुराकानी अनुरोध स्वीकार भएको हुँदा{' '}
+                    <strong>च्याट, अडियो कल, भिडियो कल</strong> र अनुसूची–१७ सुविधा खुला गरिएको छ।
+                  </>
+                ) : (
+                  <>
+                    तपाईंको प्रोफाइलसँग <strong>{toNepaliDigits(matchScore || 100)}% म्याच</strong>
+                    {matchReason ? ` (${matchReason})` : ''} भएको हुँदा यो शिक्षकसँग सिधै एपभित्र{' '}
+                    <strong>च्याट, अडियो कल, भिडियो कल</strong> वा अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
+                  </>
+                )}
               </p>
 
               {listing.ownerId && (onStartChat || onStartCall) && (
@@ -424,6 +462,84 @@ export function DetailModal({
                   </button>
                 </div>
               </div>
+            </div>
+          ) : matchScore === 50 ? (
+            <div className="bg-amber-50/70 border border-amber-300 rounded-lg p-4 space-y-3.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>५०% जिल्ला स्तरको म्याच — कुराकानी अनुरोध पठाउनुहोस्</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-white/80 border border-amber-200 rounded-lg px-4 py-3">
+                <div>
+                  <div className="text-xs text-slate-500">मोबाइल / WhatsApp नं.</div>
+                  <div className="font-semibold text-slate-700 mt-0.5 tabular-nums">
+                    {maskedPhone}{' '}
+                    <span className="text-xs font-normal text-slate-500">(स्वीकार भएपछि खुल्छ)</span>
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">इमेल ठेगाना</div>
+                  <div className="text-slate-600 mt-0.5">स्वीकार भएपछि मात्र उपलब्ध</div>
+                </div>
+              </div>
+              <p className="text-xs text-amber-950 leading-relaxed">
+                दुवैको चाहेको <strong>जिल्ला</strong> मिल्छ तर पालिका फरक छ। सुरक्षाको लागि सीधा अडियो/भिडियो कल बन्द राखिएको छ —
+                पहिले <strong>कुराकानी अनुरोध (Request)</strong> पठाउनुहोस्। अर्को शिक्षकले स्वीकार गरेपछि च्याट र कल स्वतः खुल्नेछ।
+              </p>
+
+              {incomingRequestStatus === 'pending' && onOpenIncomingRequests ? (
+                <button
+                  type="button"
+                  onClick={onOpenIncomingRequests}
+                  className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  आएको अनुरोध हेर्नुहोस् र स्वीकार गर्नुहोस्
+                </button>
+              ) : (
+                <div>
+                  <label
+                    htmlFor="proposal-message-box-50"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    अनुरोध सन्देश
+                  </label>
+                  <textarea
+                    id="proposal-message-box-50"
+                    rows={3}
+                    value={messageText}
+                    onChange={(e) => setMessageText(e.target.value)}
+                    className="w-full rounded-lg border border-amber-300 bg-white p-3 text-sm text-slate-900 focus:border-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/15"
+                  />
+                  {contactRequest ? (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 bg-amber-100/90 border border-amber-300 rounded-lg px-3.5 py-2.5 text-xs text-amber-950">
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />
+                        कुराकानी अनुरोध पठाइसकियो ({contactRequest.requestedAt}) —{' '}
+                        {contactRequest.status === 'declined' ? 'अस्वीकृत' : 'स्वीकृति प्रतीक्षारत'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onCancelContactRequest(listing.id)}
+                        className="text-red-700 hover:underline font-semibold cursor-pointer"
+                      >
+                        रद्द गर्नुहोस्
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() => onSendContactRequest(listing.id, messageText)}
+                        className="inline-flex items-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        कुराकानी अनुरोध पठाउनुहोस् (Request Chat/Call)
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3">

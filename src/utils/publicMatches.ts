@@ -90,18 +90,23 @@ export async function fetchPublicMatches(): Promise<{
             const nameA = String(data.nameA ?? '').trim();
             const nameB = String(data.nameB ?? '').trim();
             const matchedAt = String(data.matchedAt ?? '').trim();
+            const rawScore = Number(data.matchScore);
+            const matchScore: 100 | 80 = rawScore === 80 ? 80 : 100;
             return {
               pairId: d.id,
               nameA,
               nameB,
               matchedAt,
+              matchScore,
             };
           })
           .filter((item) => item.nameA.length > 0 && item.nameB.length > 0);
 
         mapped.sort(
           (a, b) =>
-            b.matchedAt.localeCompare(a.matchedAt) || a.nameA.localeCompare(b.nameA)
+            (b.matchScore ?? 100) - (a.matchScore ?? 100) ||
+            b.matchedAt.localeCompare(a.matchedAt) ||
+            a.nameA.localeCompare(b.nameA)
         );
         return mapped;
       })
@@ -129,19 +134,21 @@ export async function syncPublicMatchPair(params: {
   myName: string;
   partnerUid: string;
   partnerName: string;
+  matchScore: 100 | 80;
   forceCheck?: boolean;
 }): Promise<boolean> {
+  if (params.matchScore !== 100 && params.matchScore !== 80) return false;
   const myUid = params.myUid.trim();
   const partnerUid = params.partnerUid.trim();
   if (!myUid || !partnerUid || myUid === partnerUid) return false;
   if (isInQuotaCooldown()) return false;
 
   const pairId = makeChatId(myUid, partnerUid);
-  const memKey = `${myUid}::${pairId}`;
+  const memKey = `${myUid}::${pairId}::${params.matchScore}`;
   if (!params.forceCheck) {
     if (inMemorySyncedPairs.has(memKey)) return false;
     const synced = readSyncedSet(myUid);
-    if (synced.has(pairId)) {
+    if (synced.has(`${pairId}_${params.matchScore}`)) {
       inMemorySyncedPairs.add(memKey);
       return false;
     }
@@ -174,6 +181,7 @@ export async function syncPublicMatchPair(params: {
         uidB: ordered.uidB,
         nameA: ordered.nameA,
         nameB: ordered.nameB,
+        matchScore: params.matchScore,
         isPublic: true,
         matchedAt,
         createdAt: serverTimestamp(),
@@ -181,29 +189,48 @@ export async function syncPublicMatchPair(params: {
       });
     } else {
       const existing = snap.data();
-      if (existing.nameA !== ordered.nameA || existing.nameB !== ordered.nameB) {
+      const existingScore = Number(existing.matchScore) === 80 ? 80 : 100;
+      const nextScore: 100 | 80 =
+        existingScore === 100 || params.matchScore === 100 ? 100 : 80;
+      if (
+        existing.nameA !== ordered.nameA ||
+        existing.nameB !== ordered.nameB ||
+        Number(existing.matchScore) !== nextScore
+      ) {
         await updateDoc(ref, {
           nameA: ordered.nameA,
           nameB: ordered.nameB,
+          matchScore: nextScore,
           updatedAt: serverTimestamp(),
         });
       }
     }
 
-    markPairSynced(myUid, pairId);
+    markPairSynced(myUid, `${pairId}_${params.matchScore}`);
 
     // Update 6-layer cache immediately so the current user sees the pair with 0 extra reads
     const existingCache = await readVaultCache<PublicMatchRecord[]>(PUBLIC_MATCHES_CACHE_KEY);
     const currentList =
       existingCache && Array.isArray(existingCache.value) ? existingCache.value : [];
+    const prevItem = currentList.find((item) => item.pairId === pairId);
+    const mergedScore: 100 | 80 =
+      prevItem?.matchScore === 100 || params.matchScore === 100 ? 100 : 80;
     const withoutThis = currentList.filter((item) => item.pairId !== pairId);
     const updatedList: PublicMatchRecord[] = [
-      { pairId, nameA: ordered.nameA, nameB: ordered.nameB, matchedAt },
+      {
+        pairId,
+        nameA: ordered.nameA,
+        nameB: ordered.nameB,
+        matchedAt,
+        matchScore: mergedScore,
+      },
       ...withoutThis,
     ].slice(0, 30);
     updatedList.sort(
       (a, b) =>
-        b.matchedAt.localeCompare(a.matchedAt) || a.nameA.localeCompare(b.nameA)
+        (b.matchScore ?? 100) - (a.matchScore ?? 100) ||
+        b.matchedAt.localeCompare(a.matchedAt) ||
+        a.nameA.localeCompare(b.nameA)
     );
     writeUltraCache(PUBLIC_MATCHES_CACHE_KEY, updatedList, PUBLIC_MATCHES_CACHE_TTL_MS);
     return true;

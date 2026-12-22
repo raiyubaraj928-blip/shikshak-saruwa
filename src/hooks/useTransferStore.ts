@@ -645,10 +645,13 @@ export function useTransferStore() {
   );
 
   const sendContactRequest = useCallback(
-    async (listingId: string, note: string) => {
+    async (listingId: string, note: string, senderListingId?: string) => {
       if (!user) return;
       const recipient = listings.find((l) => l.id === listingId);
-      const myListing = listings.find((l) => l.isMine && !l.isHidden);
+      const myListing =
+        (senderListingId
+          ? listings.find((l) => l.id === senderListingId && l.isMine && !l.isHidden)
+          : undefined) ?? listings.find((l) => l.isMine && !l.isHidden);
       if (!recipient?.ownerId || !myListing) return;
 
       const reqId = makeSafeDocId('creq');

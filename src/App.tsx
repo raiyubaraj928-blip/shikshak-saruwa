@@ -85,6 +85,7 @@ import type {
   ChatPartner,
   MatchCallRecord,
   MatchChatSummary,
+  MatchEvaluation,
   MatchNotification,
   ReportReason,
   SaruwaNotice,
@@ -97,10 +98,9 @@ import {
   markQuotaCooldown,
 } from './utils/cache';
 import {
+  evaluateMutualMatchScore,
   findApplicantFourWayLoops,
   findApplicantThreeWayLoops,
-  findMutualPartnersFor,
-  isMutualMatchBetween,
 } from './utils/matching';
 import { syncPublicMatchPair } from './utils/publicMatches';
 
@@ -284,29 +284,40 @@ export default function App() {
     [myListings]
   );
 
-  // STRICT APPLICANT-ONLY VISIBILITY:
-  // Only expose teachers who form a valid 2-Way, 3-Way, or 4-Way closed loop with this applicant.
+  // STRICT APPLICANT-ONLY VISIBILITY WITH 100% / 80% / 50% SCORING:
+  // - 100% & 80% direct matches + 3/4-way loops: auto-unlocked chat/audio/video.
+  // - 50% district-level matches: visible so teacher can send a Request; chat/call unlock ONLY after acceptance.
   const {
     myMutualMatches,
     myMutualMatchIds,
+    matchEvalByPartnerId,
     matchedMineByPartnerId,
     myThreeWayLoops,
     myFourWayLoops,
     allowedPartnerIds,
+    autoUnlockedPartnerIds,
     allAllowedPartners,
+    matchCountsByScore,
   } = useMemo(() => {
     const directMatches: TransferListing[] = [];
     const directIds = new Set<string>();
+    const evalMap = new Map<string, MatchEvaluation>();
     const mineMap = new Map<string, TransferListing>();
     const threeWay: ApplicantThreeWayLoop[] = [];
     const fourWay: ApplicantFourWayLoop[] = [];
     const allowedIds = new Set<string>();
+    const autoUnlockedIds = new Set<string>();
     const allowedList: TransferListing[] = [];
+    const counts = { exact: 0, close: 0, district: 0 };
     const pool = activeListings.filter(
       (item) => !item.isMine && !(item.ownerId && blockedUserIds.has(item.ownerId))
     );
 
-    const registerAllowed = (teacher: TransferListing, mine: TransferListing) => {
+    const registerAllowed = (
+      teacher: TransferListing,
+      mine: TransferListing,
+      autoUnlock: boolean
+    ) => {
       if (!mineMap.has(teacher.id)) {
         mineMap.set(teacher.id, mine);
       }
@@ -314,63 +325,151 @@ export default function App() {
         allowedIds.add(teacher.id);
         allowedList.push(teacher);
       }
+      if (autoUnlock) {
+        autoUnlockedIds.add(teacher.id);
+      }
     };
 
     if (myActiveListings.length === 0) {
       return {
         myMutualMatches: directMatches,
         myMutualMatchIds: directIds,
+        matchEvalByPartnerId: evalMap,
         matchedMineByPartnerId: mineMap,
         myThreeWayLoops: threeWay,
         myFourWayLoops: fourWay,
         allowedPartnerIds: allowedIds,
+        autoUnlockedPartnerIds: autoUnlockedIds,
         allAllowedPartners: allowedList,
+        matchCountsByScore: counts,
       };
     }
 
-    // 1. Direct 2-Way Matches (A <-> B)
+    // 1. Direct 2-Way Scored Matches (100% / 80% / 50%)
     for (const other of pool) {
-      const matchingMine = myActiveListings.find((mine) => isMutualMatchBetween(mine, other));
-      if (matchingMine) {
+      let bestEval: MatchEvaluation = { score: 0, tier: 'none', reason: '' };
+      let bestMine: TransferListing | null = null;
+      for (const mine of myActiveListings) {
+        const evaluated = evaluateMutualMatchScore(mine, other);
+        if (evaluated.score > bestEval.score) {
+          bestEval = evaluated;
+          bestMine = mine;
+          if (bestEval.score === 100) break;
+        }
+      }
+      if (bestMine && bestEval.score >= 50) {
         directMatches.push(other);
         directIds.add(other.id);
-        registerAllowed(other, matchingMine);
+        evalMap.set(other.id, bestEval);
+        if (bestEval.score === 100) counts.exact += 1;
+        else if (bestEval.score === 80) counts.close += 1;
+        else counts.district += 1;
+        // 80% and 100% auto-unlock chat/audio/video; 50% waits for Request acceptance
+        registerAllowed(other, bestMine, bestEval.score >= 80);
       }
     }
 
+    directMatches.sort(
+      (a, b) =>
+        (evalMap.get(b.id)?.score ?? 0) - (evalMap.get(a.id)?.score ?? 0)
+    );
+
     // 2. Closed 3-Way Loops (A -> B -> C -> A) and 4-Way Loops (A -> B -> C -> D -> A)
+    const registerLoopMemberEval = (
+      m: TransferListing,
+      score: 100 | 80 | 50,
+      reason: string
+    ) => {
+      const prev = evalMap.get(m.id);
+      if (!prev || score > prev.score) {
+        evalMap.set(m.id, {
+          score,
+          tier: score === 100 ? 'exact' : score === 80 ? 'close' : 'district',
+          reason,
+        });
+      }
+    };
+
     for (const mine of myActiveListings) {
       const loops3 = findApplicantThreeWayLoops(mine, pool);
       for (const loop of loops3) {
         threeWay.push(loop);
-        loop.members.forEach((m) => registerAllowed(m, mine));
+        loop.members.forEach((m) => {
+          registerLoopMemberEval(m, loop.score, loop.reason);
+          registerAllowed(m, mine, loop.score >= 80);
+        });
       }
 
       const loops4 = findApplicantFourWayLoops(mine, pool);
       for (const loop of loops4) {
         fourWay.push(loop);
-        loop.members.forEach((m) => registerAllowed(m, mine));
+        loop.members.forEach((m) => {
+          registerLoopMemberEval(m, loop.score, loop.reason);
+          registerAllowed(m, mine, loop.score >= 80);
+        });
       }
     }
+
+    threeWay.sort((a, b) => b.score - a.score);
+    fourWay.sort((a, b) => b.score - a.score);
 
     return {
       myMutualMatches: directMatches,
       myMutualMatchIds: directIds,
+      matchEvalByPartnerId: evalMap,
       matchedMineByPartnerId: mineMap,
       myThreeWayLoops: threeWay,
       myFourWayLoops: fourWay,
       allowedPartnerIds: allowedIds,
+      autoUnlockedPartnerIds: autoUnlockedIds,
       allAllowedPartners: allowedList,
+      matchCountsByScore: counts,
     };
   }, [activeListings, myActiveListings, blockedUserIds]);
 
-  // Scoped listings allowed for this applicant (own profiles + verified 2/3/4-way loop members only)
+  // Partner listing IDs with unlocked chat/audio/video (100%, 80%, 3/4-way loops >= 80%, OR accepted 50% request)
+  const unlockedPartnerIds = useMemo(() => {
+    const ids = new Set<string>(autoUnlockedPartnerIds);
+    for (const other of allAllowedPartners) {
+      if (ids.has(other.id)) continue;
+      if (contactRequests[other.id]?.status === 'accepted') {
+        ids.add(other.id);
+        continue;
+      }
+      if (
+        other.ownerId &&
+        incomingRequests.some(
+          (r) => r.status === 'accepted' && r.senderId === other.ownerId
+        )
+      ) {
+        ids.add(other.id);
+      }
+    }
+    return ids;
+  }, [autoUnlockedPartnerIds, allAllowedPartners, contactRequests, incomingRequests]);
+
+  // Lookup incoming request status by sender UID
+  const incomingStatusBySenderId = useMemo(() => {
+    const map = new Map<string, 'pending' | 'accepted' | 'declined'>();
+    for (const req of incomingRequests) {
+      if (!req.senderId) continue;
+      const prev = map.get(req.senderId);
+      if (req.status === 'accepted' || !prev) {
+        map.set(req.senderId, req.status);
+      } else if (req.status === 'pending' && prev === 'declined') {
+        map.set(req.senderId, 'pending');
+      }
+    }
+    return map;
+  }, [incomingRequests]);
+
+  // Scoped listings allowed for this applicant (own profiles + verified matches/loops)
   const visibleListingsForApplicant = useMemo(
     () => [...myListings, ...allAllowedPartners],
     [myListings, allAllowedPartners]
   );
 
-  // Automatically notify applicant when a new 100% mutual match exists for their active profile
+  // Automatically notify applicant when a new 100% or 80% match exists for their active profile
   useEffect(() => {
     if (myActiveListings.length === 0) return;
 
@@ -382,7 +481,8 @@ export default function App() {
     myActiveListings.forEach((mine) => {
       activeListings.forEach((other) => {
         if (other.id === mine.id || other.isMine) return;
-        if (!isMutualMatchBetween(mine, other)) return;
+        const evaluation = evaluateMutualMatchScore(mine, other);
+        if (evaluation.score < 80) return;
         const notifId = `${mine.id}::${other.id}`;
         if (existingIds.has(notifId) || dismissedIds.has(notifId)) return;
         existingIds.add(notifId);
@@ -395,7 +495,10 @@ export default function App() {
           partnerDistrict: other.currentDistrict,
           level: other.level,
           subject: other.subject,
-          message: 'तपाईंको पालिकामा नयाँ पारस्परिक म्याच भेटियो!',
+          message:
+            evaluation.score === 100
+              ? 'तपाईंको पालिकामा नयाँ १००% पारस्परिक म्याच भेटियो!'
+              : 'नजिकको जिल्लान्तरमा नयाँ ८०% म्याच भेटियो!',
           createdAt: today,
           read: false,
         });
@@ -404,7 +507,7 @@ export default function App() {
 
     if (newlyFound.length > 0) {
       addNotifications(newlyFound);
-      pushToast('तपाईंको पालिकामा नयाँ पारस्परिक म्याच भेटियो!', 'success');
+      pushToast('तपाईंको प्रोफाइलसँग नयाँ म्याच भेटियो!', 'success');
     }
   }, [
     activeListings,
@@ -415,7 +518,7 @@ export default function App() {
     pushToast,
   ]);
 
-  // Publish minimal name-only matched pairs to public_matches once per pair (zero duplicate writes)
+  // Publish minimal name-only matched pairs to public_matches STRICTLY for 80% and 100% matches
   useEffect(() => {
     if (!user || !user.emailVerified || myMutualMatches.length === 0) return;
     let cancelled = false;
@@ -423,6 +526,10 @@ export default function App() {
     const syncPairs = async () => {
       let changed = false;
       for (const other of myMutualMatches) {
+        const evalResult = matchEvalByPartnerId.get(other.id);
+        if (!evalResult || (evalResult.score !== 100 && evalResult.score !== 80)) {
+          continue;
+        }
         if (!other.ownerId || other.ownerId === user.uid) continue;
         if (blockedUserIds.has(other.ownerId)) continue;
         const myName =
@@ -436,6 +543,7 @@ export default function App() {
           myName,
           partnerUid: other.ownerId,
           partnerName: other.name,
+          matchScore: evalResult.score,
         });
         if (updated) changed = true;
       }
@@ -451,17 +559,21 @@ export default function App() {
   }, [
     user,
     myMutualMatches,
+    matchEvalByPartnerId,
     blockedUserIds,
     matchedMineByPartnerId,
     myActiveListings,
     myListings,
   ]);
 
-  // Strict allowlist of UIDs eligible for private chat, audio call, and video call
+  // Strict allowlist of UIDs eligible for private chat, audio call, and video call:
+  // Includes 100% matches, 80% matches, 3/4-way loops, and ACCEPTED 50% contact requests only.
   const matchedPartnerUids = useMemo(() => {
     const uids = new Set<string>();
     allAllowedPartners.forEach((p) => {
-      if (p.ownerId) uids.add(p.ownerId);
+      if (p.ownerId && unlockedPartnerIds.has(p.id)) {
+        uids.add(p.ownerId);
+      }
     });
     incomingRequests.forEach((r) => {
       if (r.status === 'accepted' && r.senderId) uids.add(r.senderId);
@@ -479,9 +591,17 @@ export default function App() {
       }
     });
     return uids;
-  }, [allAllowedPartners, incomingRequests, contactRequests, listings, liveChats, user]);
+  }, [
+    allAllowedPartners,
+    unlockedPartnerIds,
+    incomingRequests,
+    contactRequests,
+    listings,
+    liveChats,
+    user,
+  ]);
 
-  // Guard: selected listing can only resolve if it belongs to this applicant or forms a valid 2/3/4-way loop
+  // Guard: selected listing can only resolve if it belongs to this applicant or forms a valid match/loop
   const selectedListing = useMemo(() => {
     if (!selectedListingId) return null;
     const candidate = listings.find((l) => l.id === selectedListingId) ?? null;
@@ -494,17 +614,40 @@ export default function App() {
     if (!selectedListing) return [];
     if (selectedListing.isMine) {
       if (selectedListing.isHidden) return [];
-      return myMutualMatches.filter((other) => isMutualMatchBetween(selectedListing, other));
+      return myMutualMatches.filter(
+        (other) => evaluateMutualMatchScore(selectedListing, other).score >= 80
+      );
     }
     if (!myMutualMatchIds.has(selectedListing.id)) return [];
+    const evalScore = matchEvalByPartnerId.get(selectedListing.id)?.score ?? 0;
+    if (evalScore < 80) return [];
     const pairedMine = matchedMineByPartnerId.get(selectedListing.id);
     return pairedMine ? [pairedMine] : [];
-  }, [selectedListing, myMutualMatches, myMutualMatchIds, matchedMineByPartnerId]);
+  }, [
+    selectedListing,
+    myMutualMatches,
+    myMutualMatchIds,
+    matchEvalByPartnerId,
+    matchedMineByPartnerId,
+  ]);
 
   const isSelectedContactUnlocked = useMemo(() => {
     if (!selectedListing) return false;
-    return selectedListing.isMine || allowedPartnerIds.has(selectedListing.id);
-  }, [selectedListing, allowedPartnerIds]);
+    return selectedListing.isMine || unlockedPartnerIds.has(selectedListing.id);
+  }, [selectedListing, unlockedPartnerIds]);
+
+  const selectedMatchEval = useMemo<MatchEvaluation>(() => {
+    if (!selectedListing || selectedListing.isMine) {
+      return { score: 0, tier: 'none', reason: '' };
+    }
+    return (
+      matchEvalByPartnerId.get(selectedListing.id) ?? {
+        score: 0,
+        tier: 'none',
+        reason: '',
+      }
+    );
+  }, [selectedListing, matchEvalByPartnerId]);
 
   const savedMutualMatches = useMemo(
     () => myMutualMatches.filter((item) => savedIds.includes(item.id)),
@@ -539,7 +682,11 @@ export default function App() {
   const handleOpenDocumentsFromHeader = () => {
     const mine = myActiveListings[0] ?? myListings[0] ?? null;
     const partner =
-      mine && !mine.isHidden ? findMutualPartnersFor(mine, myMutualMatches)[0] ?? null : null;
+      mine && !mine.isHidden
+        ? myMutualMatches.find(
+            (other) => evaluateMutualMatchScore(mine, other).score >= 80
+          ) ?? null
+        : null;
     setDocModalState({ isOpen: true, source: mine, partner });
   };
 
@@ -569,8 +716,11 @@ export default function App() {
         void handleSignIn();
         return;
       }
-      if (listing.isMine || !allowedPartnerIds.has(listing.id)) {
-        pushToast('च्याट म्याच भएका शिक्षकहरूबीच मात्र उपलब्ध छ।', 'warning');
+      if (listing.isMine || !unlockedPartnerIds.has(listing.id)) {
+        pushToast(
+          '५०% म्याचमा पहिले कुराकानी अनुरोध स्वीकार हुनुपर्छ। च्याट/कल ८०% वा १००% म्याचमा स्वतः खुल्छ।',
+          'warning'
+        );
         return;
       }
       const partner = buildChatPartner(listing);
@@ -594,7 +744,27 @@ export default function App() {
       }
       setActiveChatPartner(partner);
     },
-    [user, allowedPartnerIds, blockedUserIds, buildChatPartner, pushToast, handleSignIn]
+    [user, unlockedPartnerIds, blockedUserIds, buildChatPartner, pushToast, handleSignIn]
+  );
+
+  const handleQuickSendRequest = useCallback(
+    (listing: TransferListing) => {
+      if (!user) {
+        pushToast('कुराकानी अनुरोध पठाउन पहिले Google लगइन गर्नुहोस्।', 'warning');
+        void handleSignIn();
+        return;
+      }
+      const myListing =
+        matchedMineByPartnerId.get(listing.id) ?? myActiveListings[0] ?? null;
+      if (!myListing) {
+        pushToast('अनुरोध पठाउन पहिले सक्रिय सरुवा आवेदन हुनुपर्छ।', 'warning');
+        return;
+      }
+      const note = `नमस्कार ${listing.name} ज्यू, शिक्षक पारस्परिक सरुवा सहजीकरणमा हामीबीच ५०% जिल्ला स्तरको म्याच भेटिएको छ। कुराकानी गर्न अनुरोध गर्दछु।`;
+      void sendContactRequest(listing.id, note, myListing.id);
+      pushToast('कुराकानी अनुरोध पठाइयो! स्वीकार भएपछि च्याट र कल खुल्नेछ।', 'success');
+    },
+    [user, matchedMineByPartnerId, myActiveListings, sendContactRequest, pushToast, handleSignIn]
   );
 
   const handleOpenChatPartner = useCallback(
@@ -805,8 +975,11 @@ export default function App() {
 
   const handleStartCallForListing = useCallback(
     (listing: TransferListing, callType: CallType) => {
-      if (listing.isMine || !allowedPartnerIds.has(listing.id)) {
-        pushToast('अडियो वा भिडियो कल म्याच भएका शिक्षकहरूबीच मात्र उपलब्ध छ।', 'warning');
+      if (listing.isMine || !unlockedPartnerIds.has(listing.id)) {
+        pushToast(
+          '५०% म्याचमा पहिले कुराकानी अनुरोध स्वीकार हुनुपर्छ। अडियो/भिडियो कल ८०% वा १००% म्याचमा स्वतः खुल्छ।',
+          'warning'
+        );
         return;
       }
       const partner = buildChatPartner(listing);
@@ -816,7 +989,7 @@ export default function App() {
       }
       handleStartCallForPartner(partner, callType);
     },
-    [allowedPartnerIds, buildChatPartner, handleStartCallForPartner, pushToast]
+    [unlockedPartnerIds, buildChatPartner, handleStartCallForPartner, pushToast]
   );
 
   // Real-time incoming call listener — paused when hidden or during quota cooldown
@@ -925,7 +1098,10 @@ export default function App() {
   const handleSaveListing = async (savedListing: TransferListing) => {
     const isEditing = Boolean(editingListing && editingListing.id === savedListing.id);
     const otherActive = activeListings.filter((l) => l.id !== savedListing.id);
-    const matchedPartners = findMutualPartnersFor(savedListing, otherActive);
+    const matchedPartners = otherActive
+      .map((other) => ({ partner: other, evaluation: evaluateMutualMatchScore(savedListing, other) }))
+      .filter((x) => x.evaluation.score >= 80)
+      .sort((a, b) => b.evaluation.score - a.evaluation.score);
 
     if (isEditing) {
       await updateListing(savedListing);
@@ -934,11 +1110,14 @@ export default function App() {
         setInstantMatchBanner({
           count: matchedPartners.length,
           summary: matchedPartners
-            .map((p) => `${p.name} (${p.currentPalika}, ${p.currentDistrict})`)
+            .map(
+              (p) =>
+                `${p.partner.name} (${toNepaliDigits(p.evaluation.score)}% · ${p.partner.currentPalika}, ${p.partner.currentDistrict})`
+            )
             .join(', '),
         });
         pushToast(
-          `विवरण अपडेट भयो! ${toNepaliDigits(matchedPartners.length)} वटा १००% पारस्परिक म्याच भेटियो!`,
+          `विवरण अपडेट भयो! ${toNepaliDigits(matchedPartners.length)} वटा ८०%/१००% म्याच भेटियो!`,
           'success'
         );
       } else {
@@ -953,19 +1132,24 @@ export default function App() {
 
     if (matchedPartners.length > 0) {
       const summary = matchedPartners
-        .map((p) => `${p.name} (${p.currentPalika}, ${p.currentDistrict})`)
+        .map(
+          (p) =>
+            `${p.partner.name} (${toNepaliDigits(p.evaluation.score)}% · ${p.partner.currentPalika}, ${p.partner.currentDistrict})`
+        )
         .join(', ');
       setInstantMatchBanner({
         count: matchedPartners.length,
         summary,
       });
       pushToast(
-        `तत्काल म्याच अलर्ट: ${matchedPartners[0].name} सँग १००% पारस्परिक म्याच मिल्यो!`,
+        `तत्काल म्याच अलर्ट: ${matchedPartners[0].partner.name} सँग ${toNepaliDigits(
+          matchedPartners[0].evaluation.score
+        )}% म्याच मिल्यो!`,
         'success'
       );
     } else {
       pushToast(
-        'तपाईंको सरुवा विवरण डेटाबेसमा दर्ता भयो! १००% मिल्ने म्याच हुने बित्तिकै यहाँ देखिनेछ।',
+        'तपाईंको सरुवा विवरण डेटाबेसमा दर्ता भयो! ५०%, ८०% वा १००% म्याच हुने बित्तिकै यहाँ देखिनेछ।',
         'success'
       );
     }
@@ -1220,7 +1404,7 @@ export default function App() {
               <div>
                 <h2 className="text-base font-bold text-emerald-950">
                   बधाई छ! तपाईंको आवेदनसँग {toNepaliDigits(instantMatchBanner.count)} वटा
-                  १००% पारस्परिक म्याच फेला पर्यो!
+                  ८०% वा १००% पारस्परिक म्याच फेला पर्यो!
                 </h2>
                 <p className="text-sm text-emerald-800 mt-0.5">
                   म्याच भएका शिक्षक: {instantMatchBanner.summary}
@@ -1261,14 +1445,13 @@ export default function App() {
             <div className="space-y-1.5 max-w-3xl">
               <h2 className="text-lg sm:text-xl font-bold text-[#172554] flex items-center gap-2">
                 <Lock className="w-5 h-5 text-emerald-700 shrink-0" />
-                गोपनीय १००% पारस्परिक म्याच ड्यासबोर्ड
+                गोपनीय पारस्परिक म्याच ड्यासबोर्ड (१००% · ८०% · ५०%)
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                शिक्षकहरूको व्यक्तिगत गोपनीयता सुरक्षित राख्न सार्वजनिक निर्देशिका बन्द गरिएको छ।
-                यहाँ तपाईंको <strong>तह</strong> र <strong>विषय</strong> सँग मिल्ने{' '}
-                <strong>२-जना सीधा (A ⇄ B)</strong>, <strong>३-जना चक्रीय (A → B → C → A)</strong> र{' '}
-                <strong>४-जना चक्रीय (A → B → C → D → A)</strong> बन्द चक्रमा पर्ने शिक्षकहरूको मात्र
-                पूरा विवरण, फोन नम्बर, WhatsApp र अनुसूची–१७ / सहमति पत्र देखाउँछ।
+                शिक्षकहरूको गोपनीयता सुरक्षित राख्न सार्वजनिक निर्देशिका बन्द गरिएको छ।{' '}
+                <strong>१००%</strong> (पूर्ण पालिका) र <strong>८०%</strong> (नजिकको जिल्लान्तर / फरक वडा) म्याचमा{' '}
+                <strong>च्याट, अडियो र भिडियो कल स्वतः खुल्छ</strong> र नाम मात्र सार्वजनिक सूचीमा देखिन्छ।{' '}
+                <strong>५०%</strong> (जिल्ला स्तरको) म्याचमा पहिले <strong>कुराकानी अनुरोध स्वीकार</strong> भएपछि मात्र च्याट/कल खुल्छ।
               </p>
             </div>
 
@@ -1530,7 +1713,7 @@ export default function App() {
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <h2 className="text-base sm:text-lg font-bold text-[#172554] max-w-2xl mx-auto leading-snug">
-                हालसम्म तपाईंको पालिका र विषयसँग १००% मिल्ने पारस्परिक म्याच भेटिएको छैन। म्याच हुने
+                हालसम्म तपाईंको तह, विषय र जिल्ला/पालिकासँग मिल्ने (५०%, ८०% वा १००%) पारस्परिक म्याच भेटिएको छैन। म्याच हुने
                 बित्तिकै यहाँ विवरण देखिनेछ।
               </h2>
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
@@ -1595,6 +1778,19 @@ export default function App() {
                     members={loop.members}
                     level={loop.level}
                     subject={loop.subject}
+                    grade={loop.grade}
+                    score={loop.score}
+                    reason={loop.reason}
+                    isIntraDistrict={loop.isIntraDistrict}
+                    unlockedMemberIds={unlockedPartnerIds}
+                    contactRequestStatusById={(id) => contactRequests[id]?.status ?? null}
+                    incomingRequestStatusByUid={(uid) =>
+                      uid ? incomingStatusBySenderId.get(uid) ?? null : null
+                    }
+                    onStartChat={handleStartChatForListing}
+                    onStartCall={handleStartCallForListing}
+                    onSendRequest={handleQuickSendRequest}
+                    onOpenIncomingRequests={() => setActiveTab('requests')}
                     onViewDetails={(l) => setSelectedListingId(l.id)}
                     onCopied={() => pushToast('३-पक्षीय समूह सन्देश क्लिपबोर्डमा कपी भयो!', 'success')}
                   />
@@ -1622,6 +1818,19 @@ export default function App() {
                     members={loop.members}
                     level={loop.level}
                     subject={loop.subject}
+                    grade={loop.grade}
+                    score={loop.score}
+                    reason={loop.reason}
+                    isIntraDistrict={loop.isIntraDistrict}
+                    unlockedMemberIds={unlockedPartnerIds}
+                    contactRequestStatusById={(id) => contactRequests[id]?.status ?? null}
+                    incomingRequestStatusByUid={(uid) =>
+                      uid ? incomingStatusBySenderId.get(uid) ?? null : null
+                    }
+                    onStartChat={handleStartChatForListing}
+                    onStartCall={handleStartCallForListing}
+                    onSendRequest={handleQuickSendRequest}
+                    onOpenIncomingRequests={() => setActiveTab('requests')}
                     onViewDetails={(l) => setSelectedListingId(l.id)}
                     onCopied={() => pushToast('४-पक्षीय समूह सन्देश क्लिपबोर्डमा कपी भयो!', 'success')}
                   />
@@ -1703,17 +1912,24 @@ export default function App() {
                                   req.recipientListingId,
                                   'accepted'
                                 ).then(async () => {
-                                  pushToast('सम्पर्क अनुरोध स्वीकार गरियो!', 'success');
+                                  pushToast('सम्पर्क अनुरोध स्वीकार गरियो — अब च्याट र कल खुला भयो!', 'success');
                                   if (user?.emailVerified) {
-                                    const updated = await syncPublicMatchPair({
-                                      myUid: user.uid,
-                                      myName: reqPartner.myName,
-                                      partnerUid: req.senderId,
-                                      partnerName: req.senderName,
-                                      forceCheck: true,
-                                    });
-                                    if (updated) {
-                                      setPublicMatchesRefresh((n) => n + 1);
+                                    const evalResult = matchEvalByPartnerId.get(req.senderListingId);
+                                    if (
+                                      evalResult &&
+                                      (evalResult.score === 100 || evalResult.score === 80)
+                                    ) {
+                                      const updated = await syncPublicMatchPair({
+                                        myUid: user.uid,
+                                        myName: reqPartner.myName,
+                                        partnerUid: req.senderId,
+                                        partnerName: req.senderName,
+                                        matchScore: evalResult.score,
+                                        forceCheck: true,
+                                      });
+                                      if (updated) {
+                                        setPublicMatchesRefresh((n) => n + 1);
+                                      }
                                     }
                                   }
                                 });
@@ -1784,38 +2000,76 @@ export default function App() {
               </p>
             </div>
           ) : (
-            /* Populated Grid: ONLY applicant's own listings OR verified 100% mutual matches */
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {currentTabItems.map((item) => {
-                const isMutual = !item.isMine && myMutualMatchIds.has(item.id);
-                const ownPartnerCount =
-                  item.isMine && !item.isHidden
-                    ? myMutualMatches.filter((other) => isMutualMatchBetween(item, other)).length
-                    : isMutual
-                    ? 1
-                    : 0;
-                return (
-                  <ListingCard
-                    key={item.id}
-                    listing={item}
-                    isSaved={savedIds.includes(item.id)}
-                    mutualPartnerCount={ownPartnerCount}
-                    matchKind={isMutual ? 'exact' : 'none'}
-                    showFullContact={isMutual}
-                    hasRequestedContact={Boolean(contactRequests[item.id])}
-                    onViewDetails={(l) => setSelectedListingId(l.id)}
-                    onToggleSave={handleToggleSave}
-                    onToggleHidden={handleToggleHidden}
-                    onEdit={item.isMine ? handleOpenEdit : undefined}
-                    onOpenDocuments={isMutual ? handleOpenDocumentsForPartner : undefined}
-                    onStartChat={isMutual ? handleStartChatForListing : undefined}
-                    onStartCall={isMutual ? handleStartCallForListing : undefined}
-                    onOpenTracker={isMutual ? handleOpenTrackerForListing : undefined}
-                    onReportBlock={!item.isMine && item.ownerId ? handleReportBlockListing : undefined}
-                    onRequestDelete={handleRequestDeleteOwn}
-                  />
-                );
-              })}
+            /* Populated Grid: applicant's own listings OR scored 100%/80%/50% mutual matches */
+            <div className="space-y-3">
+              {activeTab === 'matches' && myMutualMatches.length > 0 && (
+                <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                  <span className="font-semibold text-emerald-800">
+                    १००% पूर्ण म्याच: {toNepaliDigits(matchCountsByScore.exact)}
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span className="font-semibold text-sky-800">
+                    ८०% नजिकको जिल्लान्तर: {toNepaliDigits(matchCountsByScore.close)}
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span className="font-semibold text-amber-800">
+                    ५०% जिल्ला स्तर (अनुरोध आवश्यक): {toNepaliDigits(matchCountsByScore.district)}
+                  </span>
+                </p>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {currentTabItems.map((item) => {
+                  const evalResult = !item.isMine
+                    ? matchEvalByPartnerId.get(item.id)
+                    : undefined;
+                  const score = evalResult?.score ?? 0;
+                  const isMutual = !item.isMine && myMutualMatchIds.has(item.id);
+                  const isUnlocked = !item.isMine && unlockedPartnerIds.has(item.id);
+                  const ownPartnerCount =
+                    item.isMine && !item.isHidden
+                      ? myMutualMatches.filter(
+                          (other) => evaluateMutualMatchScore(item, other).score >= 50
+                        ).length
+                      : isMutual
+                      ? 1
+                      : 0;
+                  const reqStatus = contactRequests[item.id]?.status ?? null;
+                  const incomingStatus = item.ownerId
+                    ? incomingStatusBySenderId.get(item.ownerId) ?? null
+                    : null;
+                  return (
+                    <ListingCard
+                      key={item.id}
+                      listing={item}
+                      isSaved={savedIds.includes(item.id)}
+                      mutualPartnerCount={ownPartnerCount}
+                      matchKind={
+                        score >= 80 ? 'exact' : score === 50 ? 'partial' : 'none'
+                      }
+                      matchScore={score}
+                      matchReason={evalResult?.reason}
+                      showFullContact={isUnlocked}
+                      hasRequestedContact={Boolean(contactRequests[item.id])}
+                      contactRequestStatus={reqStatus}
+                      incomingRequestStatus={incomingStatus}
+                      onViewDetails={(l) => setSelectedListingId(l.id)}
+                      onToggleSave={handleToggleSave}
+                      onToggleHidden={handleToggleHidden}
+                      onEdit={item.isMine ? handleOpenEdit : undefined}
+                      onOpenDocuments={isUnlocked ? handleOpenDocumentsForPartner : undefined}
+                      onStartChat={isUnlocked ? handleStartChatForListing : undefined}
+                      onStartCall={isUnlocked ? handleStartCallForListing : undefined}
+                      onSendRequest={
+                        score === 50 && !isUnlocked ? handleQuickSendRequest : undefined
+                      }
+                      onOpenIncomingRequests={() => setActiveTab('requests')}
+                      onOpenTracker={isUnlocked ? handleOpenTrackerForListing : undefined}
+                      onReportBlock={!item.isMine && item.ownerId ? handleReportBlockListing : undefined}
+                      onRequestDelete={handleRequestDeleteOwn}
+                    />
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>
@@ -1852,7 +2106,7 @@ export default function App() {
             <p>
               <strong className="text-slate-900">पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल</strong>{' '}
               (Mutual Teacher Transfer Facilitation Portal) — गोपनीयता सुरक्षित सरुवा प्लेटफर्म।
-              यहाँ तपाईंको विवरणसँग १००% पारस्परिक म्याच भएका शिक्षकहरू मात्र देखिन्छन्।
+              यहाँ तपाईंको विवरणसँग मिल्ने १००%, ८०% (स्वतः च्याट/कल) र ५०% (अनुरोध स्वीकार भएपछि च्याट/कल) म्याचहरू मात्र देखिन्छन्।
             </p>
             <p className="text-[11px] sm:text-xs font-medium text-slate-700">
               यो एक स्वतन्त्र शिक्षक पारस्परिक सरुवा सहजीकरण पोर्टल मात्र हो। यसको कुनै पनि सरकारी निकायसँग आधिकारिक सम्बन्ध छैन।
@@ -1932,13 +2186,26 @@ export default function App() {
         listing={selectedListing}
         mutualPartners={selectedMutualPartners}
         isContactUnlocked={isSelectedContactUnlocked}
+        matchScore={selectedMatchEval.score}
+        matchReason={selectedMatchEval.reason}
         contactRequest={selectedListing ? contactRequests[selectedListing.id] ?? null : null}
+        incomingRequestStatus={
+          selectedListing?.ownerId
+            ? incomingStatusBySenderId.get(selectedListing.ownerId) ?? null
+            : null
+        }
+        onOpenIncomingRequests={() => {
+          setSelectedListingId(null);
+          setActiveTab('requests');
+        }}
         onSendContactRequest={(listingId, note) => {
-          sendContactRequest(listingId, note);
+          const senderId =
+            matchedMineByPartnerId.get(listingId)?.id ?? myActiveListings[0]?.id;
+          void sendContactRequest(listingId, note, senderId);
           pushToast('सम्पर्क अनुरोध सफलतापूर्वक पठाइयो!', 'success');
         }}
         onCancelContactRequest={(listingId) => {
-          cancelContactRequest(listingId);
+          void cancelContactRequest(listingId);
           pushToast('सम्पर्क अनुरोध रद्द गरियो।');
         }}
         onToggleHidden={handleToggleHidden}
@@ -1952,7 +2219,12 @@ export default function App() {
             setDocModalState({
               isOpen: true,
               source: listing,
-              partner: partner ?? myMutualMatches.find((m) => isMutualMatchBetween(listing, m)) ?? null,
+              partner:
+                partner ??
+                myMutualMatches.find(
+                  (m) => evaluateMutualMatchScore(listing, m).score >= 80
+                ) ??
+                null,
             });
           } else {
             const matchedMine = matchedMineByPartnerId.get(listing.id) ?? myActiveListings[0] ?? null;

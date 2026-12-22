@@ -4,6 +4,7 @@ import type {
   ApplicantThreeWayLoop,
   DirectoryFilters,
   MatcherCriteria,
+  MatchEvaluation,
   PersonalThreeWayChain,
   ThreeWayChain,
   TransferListing,
@@ -15,25 +16,137 @@ function wardCompatible(teacherWard?: string, preferredWard?: string): boolean {
   return teacherWard === preferredWard;
 }
 
+type DirectionQuality = 'exact' | 'palika_diff_ward' | 'district' | 'none';
+
+function compatibleGrade(gradeA?: string, gradeB?: string): boolean {
+  const a = (gradeA ?? '').trim();
+  const b = (gradeB ?? '').trim();
+  if (!a || !b) return false;
+  return a === b;
+}
+
+function getDirectionQuality(
+  teacher: TransferListing,
+  other: TransferListing
+): DirectionQuality {
+  let hasPalikaDiffWard = false;
+  let hasDistrict = false;
+
+  for (const loc of other.desiredLocations) {
+    if (loc.district !== teacher.currentDistrict) continue;
+    if (loc.palika === teacher.currentPalika) {
+      if (wardCompatible(teacher.currentWard, loc.ward)) {
+        return 'exact';
+      }
+      hasPalikaDiffWard = true;
+    } else {
+      hasDistrict = true;
+    }
+  }
+
+  if (hasPalikaDiffWard) return 'palika_diff_ward';
+  if (hasDistrict) return 'district';
+  return 'none';
+}
+
+function evaluateLoopEdges(
+  edges: DirectionQuality[],
+  isIntraDistrict: boolean
+): MatchEvaluation {
+  if (edges.some((e) => e === 'none')) {
+    return { score: 0, tier: 'none', reason: '' };
+  }
+
+  const allExact = edges.every((e) => e === 'exact');
+  const isPalikaEdge = (e: DirectionQuality) =>
+    e === 'exact' || e === 'palika_diff_ward';
+  const allPalika = edges.every(isPalikaEdge);
+  const anyPalika = edges.some(isPalikaEdge);
+
+  if (isIntraDistrict) {
+    // Intra-district (अन्तर-पालिका): desired Palika MUST match on all sides
+    if (!allPalika) {
+      return { score: 0, tier: 'none', reason: '' };
+    }
+    if (allExact) {
+      return {
+        score: 100,
+        tier: 'exact',
+        reason: 'अन्तर-पालिका: तह, श्रेणी र चाहेको पालिका पूर्ण मिलान',
+      };
+    }
+    return {
+      score: 80,
+      tier: 'close',
+      reason: 'अन्तर-पालिका: एउटै पालिका मिलान (फरक वडा)',
+    };
+  }
+
+  // Inter-district (अन्तर-जिल्ला)
+  if (allExact) {
+    return {
+      score: 100,
+      tier: 'exact',
+      reason: 'अन्तर-जिल्ला: जिल्ला र पालिका पूर्ण मिलान',
+    };
+  }
+  if (allPalika) {
+    return {
+      score: 80,
+      tier: 'close',
+      reason: 'अन्तर-जिल्ला: पालिका मिलान (फरक वडा)',
+    };
+  }
+  if (anyPalika) {
+    return {
+      score: 80,
+      tier: 'close',
+      reason: 'अन्तर-जिल्ला: एकतर्फ जिल्ला+पालिका र अर्कोतर्फ सोही जिल्ला (पालिका फरक)',
+    };
+  }
+  return {
+    score: 50,
+    tier: 'district',
+    reason: 'अन्तर-जिल्ला: चाहेको जिल्ला मात्र मिलान (पालिका फरक)',
+  };
+}
+
+/**
+ * Evaluates mutual transfer match score between two teachers:
+ * Mandatory for ALL (2/3/4-way):
+ *   - level (तह) matches
+ *   - grade (श्रेणी) matches (must be non-empty)
+ *   - subject (विषय) matches for मा.वि. / नि.मा.वि. (NOT required for प्रा.वि.)
+ * Intra-district (अन्तर-पालिका, same district):
+ *   - 100%: exact palika & ward compatible on both sides
+ *   -  80%: exact palika on both sides (different ward)
+ *   -   0%: palika mismatch inside the same district
+ * Inter-district (अन्तर-जिल्ला, different districts):
+ *   - 100%: both directions match exact district + palika (ward compatible)
+ *   -  80%: one direction matches district + palika & other matches same district (or same palika diff ward)
+ *   -  50%: both directions match desired district only (different palika)
+ *   -   0%: not a mutual match
+ */
+export function evaluateMutualMatchScore(
+  a: TransferListing,
+  b: TransferListing
+): MatchEvaluation {
+  if (!a || !b || a.id === b.id) {
+    return { score: 0, tier: 'none', reason: '' };
+  }
+  if (!compatibleAcademic(a, b)) {
+    return { score: 0, tier: 'none', reason: '' };
+  }
+
+  const aInB = getDirectionQuality(a, b);
+  const bInA = getDirectionQuality(b, a);
+  const isIntraDistrict = a.currentDistrict === b.currentDistrict;
+
+  return evaluateLoopEdges([aInB, bInA], isIntraDistrict);
+}
+
 export function isMutualMatchBetween(a: TransferListing, b: TransferListing): boolean {
-  if (!a || !b || a.id === b.id) return false;
-  if (a.level !== b.level) return false;
-  if (!isPrimaryLevel(a.level) && a.subject !== b.subject) return false;
-
-  const aCurrentInBDesired = b.desiredLocations.some(
-    (loc) =>
-      loc.palika === a.currentPalika &&
-      loc.district === a.currentDistrict &&
-      wardCompatible(a.currentWard, loc.ward)
-  );
-  const bCurrentInADesired = a.desiredLocations.some(
-    (loc) =>
-      loc.palika === b.currentPalika &&
-      loc.district === b.currentDistrict &&
-      wardCompatible(b.currentWard, loc.ward)
-  );
-
-  return aCurrentInBDesired && bCurrentInADesired;
+  return evaluateMutualMatchScore(a, b).score === 100;
 }
 
 export function findMutualPartnersFor(
@@ -41,6 +154,26 @@ export function findMutualPartnersFor(
   listings: TransferListing[]
 ): TransferListing[] {
   return listings.filter((other) => isMutualMatchBetween(teacher, other));
+}
+
+export interface ScoredPartnerMatch {
+  partner: TransferListing;
+  evaluation: MatchEvaluation;
+}
+
+export function findScoredPartnersFor(
+  teacher: TransferListing,
+  listings: TransferListing[]
+): ScoredPartnerMatch[] {
+  const results: ScoredPartnerMatch[] = [];
+  for (const other of listings) {
+    const evaluation = evaluateMutualMatchScore(teacher, other);
+    if (evaluation.score >= 50) {
+      results.push({ partner: other, evaluation });
+    }
+  }
+  results.sort((x, y) => y.evaluation.score - x.evaluation.score);
+  return results;
 }
 
 export function isExactMatchWithMatcher(
@@ -193,6 +326,7 @@ export const EMPTY_FILTERS: DirectoryFilters = {
 
 function compatibleAcademic(a: TransferListing, b: TransferListing): boolean {
   if (a.level !== b.level) return false;
+  if (!compatibleGrade(a.grade, b.grade)) return false;
   if (!isPrimaryLevel(a.level) && a.subject !== b.subject) return false;
   return true;
 }
@@ -321,7 +455,9 @@ export function findPersonalThreeWayChains(
 
 /**
  * Finds closed 3-way cyclic mutual transfer loops strictly anchored on the applicant:
- * A (applicant) -> B -> C -> A, where A, B, C are 3 distinct teachers of matching level/subject.
+ * A (applicant) -> B -> C -> A, enforcing level + grade (+ subject for non-primary).
+ * Intra-district loops require palika match (100% / 80%).
+ * Inter-district loops are scored 100% / 80% / 50%.
  */
 export function findApplicantThreeWayLoops(
   applicant: TransferListing,
@@ -333,25 +469,24 @@ export function findApplicantThreeWayLoops(
   );
   const results: ApplicantThreeWayLoop[] = [];
   const seen = new Set<string>();
+  const scanCap = Math.max(limit * 4, 200);
 
   for (const b of compatible) {
-    if (!wantsLocation(applicant, b.currentDistrict, b.currentPalika, b.currentWard)) {
-      continue;
-    }
+    const edgeAB = getDirectionQuality(b, applicant);
+    if (edgeAB === 'none') continue;
 
     for (const c of compatible) {
       if (c.id === b.id) continue;
-      if (!wantsLocation(b, c.currentDistrict, c.currentPalika, c.currentWard)) continue;
-      if (
-        !wantsLocation(
-          c,
-          applicant.currentDistrict,
-          applicant.currentPalika,
-          applicant.currentWard
-        )
-      ) {
-        continue;
-      }
+      const edgeBC = getDirectionQuality(c, b);
+      if (edgeBC === 'none') continue;
+      const edgeCA = getDirectionQuality(applicant, c);
+      if (edgeCA === 'none') continue;
+
+      const isIntraDistrict =
+        applicant.currentDistrict === b.currentDistrict &&
+        b.currentDistrict === c.currentDistrict;
+      const evaluated = evaluateLoopEdges([edgeAB, edgeBC, edgeCA], isIntraDistrict);
+      if (evaluated.score < 50) continue;
 
       const key = `${applicant.id}::${b.id}::${c.id}`;
       if (seen.has(key)) continue;
@@ -363,18 +498,26 @@ export function findApplicantThreeWayLoops(
         members: [b, c],
         level: applicant.level,
         subject: applicant.subject,
+        grade: applicant.grade,
+        score: evaluated.score as 100 | 80 | 50,
+        reason: evaluated.reason,
+        isIntraDistrict,
       });
 
-      if (results.length >= limit) return results;
+      if (results.length >= scanCap) break;
     }
+    if (results.length >= scanCap) break;
   }
 
-  return results;
+  results.sort((x, y) => y.score - x.score);
+  return results.slice(0, limit);
 }
 
 /**
  * Finds closed 4-way cyclic mutual transfer loops strictly anchored on the applicant:
- * A (applicant) -> B -> C -> D -> A, where A, B, C, D are 4 distinct teachers of matching level/subject.
+ * A (applicant) -> B -> C -> D -> A, enforcing level + grade (+ subject for non-primary).
+ * Intra-district loops require palika match (100% / 80%).
+ * Inter-district loops are scored 100% / 80% / 50%.
  */
 export function findApplicantFourWayLoops(
   applicant: TransferListing,
@@ -386,25 +529,37 @@ export function findApplicantFourWayLoops(
   );
   const results: ApplicantFourWayLoop[] = [];
   const seen = new Set<string>();
+  const scanCap = Math.max(limit * 4, 200);
 
-  // Pre-filter teachers who want to return to the applicant's current palika (possible D nodes)
-  const returningToA = compatible.filter((t) =>
-    wantsLocation(t, applicant.currentDistrict, applicant.currentPalika, applicant.currentWard)
-  );
+  // Pre-filter teachers who want to return to the applicant's current district/palika (possible D nodes)
+  const returningToA = compatible
+    .map((t) => ({ teacher: t, edgeDA: getDirectionQuality(applicant, t) }))
+    .filter((entry) => entry.edgeDA !== 'none');
   if (returningToA.length === 0) return results;
 
   for (const b of compatible) {
-    if (!wantsLocation(applicant, b.currentDistrict, b.currentPalika, b.currentWard)) {
-      continue;
-    }
+    const edgeAB = getDirectionQuality(b, applicant);
+    if (edgeAB === 'none') continue;
 
     for (const c of compatible) {
       if (c.id === b.id) continue;
-      if (!wantsLocation(b, c.currentDistrict, c.currentPalika, c.currentWard)) continue;
+      const edgeBC = getDirectionQuality(c, b);
+      if (edgeBC === 'none') continue;
 
-      for (const d of returningToA) {
+      for (const { teacher: d, edgeDA } of returningToA) {
         if (d.id === b.id || d.id === c.id) continue;
-        if (!wantsLocation(c, d.currentDistrict, d.currentPalika, d.currentWard)) continue;
+        const edgeCD = getDirectionQuality(d, c);
+        if (edgeCD === 'none') continue;
+
+        const isIntraDistrict =
+          applicant.currentDistrict === b.currentDistrict &&
+          b.currentDistrict === c.currentDistrict &&
+          c.currentDistrict === d.currentDistrict;
+        const evaluated = evaluateLoopEdges(
+          [edgeAB, edgeBC, edgeCD, edgeDA],
+          isIntraDistrict
+        );
+        if (evaluated.score < 50) continue;
 
         const key = `${applicant.id}::${b.id}::${c.id}::${d.id}`;
         if (seen.has(key)) continue;
@@ -416,13 +571,20 @@ export function findApplicantFourWayLoops(
           members: [b, c, d],
           level: applicant.level,
           subject: applicant.subject,
+          grade: applicant.grade,
+          score: evaluated.score as 100 | 80 | 50,
+          reason: evaluated.reason,
+          isIntraDistrict,
         });
 
-        if (results.length >= limit) return results;
+        if (results.length >= scanCap) break;
       }
+      if (results.length >= scanCap) break;
     }
+    if (results.length >= scanCap) break;
   }
 
-  return results;
+  results.sort((x, y) => y.score - x.score);
+  return results.slice(0, limit);
 }
 

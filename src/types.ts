@@ -7,6 +7,16 @@ export interface LocationEntry {
   ward?: string;
 }
 
+export type MatchScore = 100 | 80 | 50 | 0;
+
+export type MatchTier = 'exact' | 'close' | 'district' | 'none';
+
+export interface MatchEvaluation {
+  score: MatchScore;
+  tier: MatchTier;
+  reason: string;
+}
+
 export interface TransferListing {
   id: string;
   ownerId?: string;
@@ -117,6 +127,10 @@ export interface ApplicantThreeWayLoop {
   members: [TransferListing, TransferListing];
   level: string;
   subject: string;
+  grade?: string;
+  score: 100 | 80 | 50;
+  reason: string;
+  isIntraDistrict: boolean;
 }
 
 export interface ApplicantFourWayLoop {
@@ -125,6 +139,10 @@ export interface ApplicantFourWayLoop {
   members: [TransferListing, TransferListing, TransferListing];
   level: string;
   subject: string;
+  grade?: string;
+  score: 100 | 80 | 50;
+  reason: string;
+  isIntraDistrict: boolean;
 }
 
 export type NoticeSourceType =
@@ -253,4 +271,5 @@ export interface PublicMatchRecord {
   nameA: string;
   nameB: string;
   matchedAt: string;
+  matchScore?: 100 | 80;
 }

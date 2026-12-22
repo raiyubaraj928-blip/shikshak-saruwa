@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shikshak-saruwa-v11';
+const CACHE_NAME = 'shikshak-saruwa-v12';
 const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v5';
 const MAX_DYNAMIC_ENTRIES = 50;
 const NAVIGATE_TIMEOUT_MS = 1800;
@@ -79,9 +79,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const saveData = req.headers.get('Save-Data') === 'on';
 
-  // Never intercept API streams, Firestore, Auth, or Google sign-in endpoints
+  // Never intercept API streams, Firestore, Auth, Google sign-in, or Vite dev module URLs
   if (
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/__vite') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('t') ||
     url.hostname.includes('firestore.googleapis.com') ||
     url.hostname.includes('identitytoolkit.googleapis.com') ||
     url.hostname.includes('securetoken.googleapis.com') ||
