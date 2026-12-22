@@ -1,5 +1,9 @@
 import { Megaphone } from 'lucide-react';
-import { isNetlifyHost, OFFICIAL_PORTAL_NOTICE } from '../constants/portalNotice';
+import {
+  isNetlifyHost,
+  OFFICIAL_PORTAL_NOTICE,
+  shouldHideMigrationNotice,
+} from '../constants/portalNotice';
 import type { SaruwaNotice } from '../types';
 
 interface NoticeTickerProps {
@@ -8,9 +12,10 @@ interface NoticeTickerProps {
 }
 
 export function NoticeTicker({ notices, onSelectNotice }: NoticeTickerProps) {
+  const visibleNotices = notices.filter((n) => !shouldHideMigrationNotice(n));
   const tickerItems = isNetlifyHost()
-    ? [OFFICIAL_PORTAL_NOTICE, ...notices.slice(0, 7)]
-    : notices.slice(0, 8);
+    ? [OFFICIAL_PORTAL_NOTICE, ...visibleNotices.slice(0, 7)]
+    : visibleNotices.slice(0, 8);
   if (tickerItems.length === 0) return null;
 
   // Duplicate list once for seamless continuous marquee loop

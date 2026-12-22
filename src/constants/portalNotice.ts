@@ -7,6 +7,17 @@ export function isNetlifyHost(): boolean {
   return window.location.hostname.toLowerCase().endsWith('.netlify.app');
 }
 
+/**
+ * Returns true when a notice is a migration notice pointing to mutual-saruwa.vercel.app
+ * and the current visitor is NOT on Netlify (so it stays visible on old Netlify builds
+ * without cluttering Vercel).
+ */
+export function shouldHideMigrationNotice(notice: SaruwaNotice): boolean {
+  if (isNetlifyHost()) return false;
+  const hay = `${notice.title ?? ''} ${notice.externalUrl ?? ''}`.toLowerCase();
+  return hay.includes('mutual-saruwa.vercel.app');
+}
+
 export const OFFICIAL_PORTAL_NOTICE: SaruwaNotice = {
   id: 'official-portal-link',
   title:

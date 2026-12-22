@@ -15,6 +15,7 @@ import {
   isNetlifyHost,
   OFFICIAL_PORTAL_NOTICE,
   OFFICIAL_PORTAL_URL,
+  shouldHideMigrationNotice,
 } from '../constants/portalNotice';
 import type { SaruwaNotice } from '../types';
 import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
@@ -42,6 +43,7 @@ export function NoticeBoard({
 }: NoticeBoardProps) {
   const [copiedLink, setCopiedLink] = useState(false);
   const reportedSet = new Set(reportedIds);
+  const visibleNotices = notices.filter((n) => !shouldHideMigrationNotice(n));
 
   const handleCopyOfficialUrl = async () => {
     try {
@@ -160,14 +162,14 @@ export function NoticeBoard({
       )}
 
       {/* Notices Feed */}
-      {loading && notices.length === 0 ? (
+      {loading && visibleNotices.length === 0 ? (
         <div className="bg-slate-50 border border-slate-200 rounded-xl px-6 py-10 text-center space-y-2">
           <RefreshCw className="w-5 h-5 text-[#1e3a8a] animate-spin mx-auto" />
           <p className="text-sm font-semibold text-slate-700">
             सरुवा सूचनाहरू लोड हुँदैछन्...
           </p>
         </div>
-      ) : notices.length === 0 ? (
+      ) : visibleNotices.length === 0 ? (
         <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl px-6 py-10 text-center space-y-2">
           <p className="text-sm font-bold text-slate-900">
             हाल कुनै सरुवा सूचना उपलब्ध छैन
@@ -178,7 +180,7 @@ export function NoticeBoard({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {notices.map((notice) => {
+          {visibleNotices.map((notice) => {
             const safeImage = sanitizeNoticeImageUrl(notice.imageUrl);
             const safeLink = sanitizeExternalUrl(notice.externalUrl);
             const isReported = reportedSet.has(notice.id);
