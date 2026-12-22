@@ -51,10 +51,10 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 bg-[#172554]/95 backdrop-blur-md text-white shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
         <a
           href="#top"
-          className="flex items-center gap-2.5 text-white font-bold text-sm sm:text-base xl:text-lg tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-md"
+          className="flex items-center gap-2 text-white font-bold text-sm sm:text-base xl:text-lg tracking-tight min-w-0 shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-md"
         >
           <img
             src="/icon.svg"
@@ -62,10 +62,11 @@ export function Header({
             width="36"
             height="36"
             decoding="async"
-            className="w-9 h-9 rounded-lg object-cover shadow-sm ring-1 ring-white/30 shrink-0"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover shadow-sm ring-1 ring-white/30 shrink-0"
           />
-          <span className="hidden sm:inline">पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल</span>
-          <span className="sm:hidden">शिक्षक सरुवा पोर्टल</span>
+          <span className="hidden md:inline truncate">पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल</span>
+          <span className="hidden min-[400px]:inline md:hidden truncate">शिक्षक सरुवा पोर्टल</span>
+          <span className="min-[400px]:hidden truncate text-xs">सरुवा पोर्टल</span>
         </a>
 
         <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-slate-200">
@@ -118,18 +119,18 @@ export function Header({
           )}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {user && onOpenInbox && (
             <button
               type="button"
               onClick={onOpenInbox}
               title="च्याट / कल"
               aria-label="च्याट / कल"
-              className="relative w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
+              className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
             >
-              <MessageCircle className="w-[18px] h-[18px]" />
+              <MessageCircle className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
               {unreadChatCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#c8102e] border border-[#172554] text-white text-[10px] font-bold leading-none grid place-items-center tabular-nums">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] sm:min-w-[18px] sm:h-[18px] px-1 rounded-full bg-[#c8102e] border border-[#172554] text-white text-[10px] font-bold leading-none grid place-items-center tabular-nums">
                   {unreadChatCount > 9 ? '9+' : unreadChatCount}
                 </span>
               )}
@@ -141,7 +142,7 @@ export function Header({
               onClick={onOpenQR}
               title="Donate Developer"
               aria-label="Donate Developer"
-              className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
+              className="hidden sm:grid w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white place-items-center transition-colors shrink-0 cursor-pointer"
             >
               <QrCode className="w-[18px] h-[18px]" />
             </button>
@@ -162,10 +163,12 @@ export function Header({
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="lg:hidden inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-2.5 py-2 rounded-lg whitespace-nowrap cursor-pointer"
+              title="सञ्चालक कक्ष"
+              aria-label="सञ्चालक कक्ष"
+              className="lg:hidden inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-lg whitespace-nowrap cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              कक्ष
+              <span className="hidden min-[460px]:inline">कक्ष</span>
             </button>
           )}
 
@@ -174,7 +177,8 @@ export function Header({
               type="button"
               onClick={() => void signOutUser()}
               title={`${user.email ?? user.displayName ?? ''} — लगआउट गर्नुहोस्`}
-              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-2.5 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              aria-label="लगआउट"
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">लगआउट</span>
@@ -184,7 +188,7 @@ export function Header({
               type="button"
               disabled={signingIn}
               onClick={onSignIn}
-              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-60 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 disabled:opacity-60 text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>लगइन</span>
@@ -194,7 +198,7 @@ export function Header({
           <button
             type="button"
             onClick={onOpenPost}
-            className="inline-flex items-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-sm font-semibold px-3 sm:px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#172554] focus-visible:ring-white"
+            className="inline-flex items-center gap-1 sm:gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-xs sm:text-sm font-semibold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#172554] focus-visible:ring-white"
           >
             <Plus className="w-4 h-4" strokeWidth={2.5} />
             <span className="hidden sm:inline">दर्ता गर्नुहोस्</span>
