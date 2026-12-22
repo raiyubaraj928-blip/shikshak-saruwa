@@ -1316,6 +1316,27 @@ export default function App() {
           </div>
         )}
 
+        {/* Netlify-only migration notice directing old users to official Vercel domain */}
+        {typeof window !== 'undefined' &&
+          window.location.hostname.endsWith('.netlify.app') && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-blue-50 border border-blue-300 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs sm:text-sm text-[#172554] shadow-xs"
+            >
+              <p className="leading-relaxed">
+                <strong>महत्त्वपूर्ण सूचना:</strong> यो पुरानो Netlify ठेगाना हो। छिटो र सहज सेवाका लागि अब आधिकारिक पोर्टल{' '}
+                <strong className="break-all">https://mutual-saruwa.vercel.app/</strong> प्रयोग गर्नुहोस् (तपाईंको सबै डेटा पहिलेकै Google लगइनमा सुरक्षित छ)।
+              </p>
+              <a
+                href="https://mutual-saruwa.vercel.app/"
+                className="inline-flex items-center justify-center bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+              >
+                Vercel मा खोल्नुहोस्
+              </a>
+            </div>
+          )}
+
         {/* Live Scrolling Saruwa Notice Ticker */}
         <NoticeTicker notices={notices} onSelectNotice={handleOpenNotice} />
 

@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import {
+  Check,
+  Copy,
   Calendar,
   ExternalLink,
   Flag,
@@ -8,6 +11,11 @@ import {
   RefreshCw,
   ZoomIn,
 } from 'lucide-react';
+import {
+  isNetlifyHost,
+  OFFICIAL_PORTAL_NOTICE,
+  OFFICIAL_PORTAL_URL,
+} from '../constants/portalNotice';
 import type { SaruwaNotice } from '../types';
 import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 
@@ -32,7 +40,18 @@ export function NoticeBoard({
   onReportNotice,
   onSelectNotice,
 }: NoticeBoardProps) {
+  const [copiedLink, setCopiedLink] = useState(false);
   const reportedSet = new Set(reportedIds);
+
+  const handleCopyOfficialUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(OFFICIAL_PORTAL_URL);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setCopiedLink(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -87,6 +106,57 @@ export function NoticeBoard({
             </button>
           )}
         </div>
+      )}
+
+      {/* Pinned Official Portal Address Notice (shown strictly on old Netlify domains) */}
+      {isNetlifyHost() && (
+        <article className="bg-blue-50/80 border border-blue-200 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#1e3a8a] text-white text-[11px] font-bold">
+              महत्त्वपूर्ण सूचना
+            </span>
+            <span className="text-[11px] font-semibold text-blue-900 break-all">
+              {OFFICIAL_PORTAL_URL}
+            </span>
+          </div>
+          <h3 className="text-sm sm:text-base font-bold text-[#172554] leading-snug">
+            {OFFICIAL_PORTAL_NOTICE.title}
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+            {OFFICIAL_PORTAL_NOTICE.description}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href={OFFICIAL_PORTAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            पोर्टल खोल्नुहोस्
+          </a>
+          <button
+            type="button"
+            onClick={() => void handleCopyOfficialUrl()}
+            className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-blue-50 text-[#172554] border border-blue-300 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                लिङ्क कपी भयो!
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                लिङ्क कपी
+              </>
+            )}
+            </button>
+          </div>
+        </article>
       )}
 
       {/* Notices Feed */}
