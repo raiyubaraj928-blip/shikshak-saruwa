@@ -1441,24 +1441,16 @@ export default function App() {
           aria-label="पारस्परिक म्याच र गोपनीयता नियन्त्रण"
           className="bg-white/80 backdrop-blur-md border border-white/70 rounded-xl p-5 sm:p-6 shadow-sm space-y-4"
         >
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-            <div className="space-y-1.5 max-w-3xl">
-              <h2 className="text-lg sm:text-xl font-bold text-[#172554] flex items-center gap-2">
-                <Lock className="w-5 h-5 text-emerald-700 shrink-0" />
-                गोपनीय पारस्परिक म्याच ड्यासबोर्ड (१००% · ८०% · ५०%)
-              </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                शिक्षकहरूको गोपनीयता सुरक्षित राख्न सार्वजनिक निर्देशिका बन्द गरिएको छ।{' '}
-                <strong>१००%</strong> (पूर्ण पालिका) र <strong>८०%</strong> (नजिकको जिल्लान्तर / फरक वडा) म्याचमा{' '}
-                <strong>च्याट, अडियो र भिडियो कल स्वतः खुल्छ</strong> र नाम मात्र सार्वजनिक सूचीमा देखिन्छ।{' '}
-                <strong>५०%</strong> (जिल्ला स्तरको) म्याचमा पहिले <strong>कुराकानी अनुरोध स्वीकार</strong> भएपछि मात्र च्याट/कल खुल्छ।
-              </p>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <h2 className="text-lg sm:text-xl font-bold text-[#172554] flex items-center gap-2">
+              <Lock className="w-5 h-5 text-emerald-700 shrink-0" />
+              गोपनीय पारस्परिक म्याच ड्यासबोर्ड
+            </h2>
 
             <button
               type="button"
               onClick={handleOpenNewPost}
-              className="h-10 inline-flex items-center justify-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-sm font-semibold px-4 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start"
+              className="h-10 inline-flex items-center justify-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-sm font-semibold px-4 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
             >
               <Plus className="w-4 h-4" strokeWidth={2.5} />
               {myListings.length === 0
