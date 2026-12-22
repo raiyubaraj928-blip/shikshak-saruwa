@@ -79,7 +79,10 @@ export function ShareNoticeModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!ALLOWED_IMAGE_MIME.has(file.type)) {
+    const isAllowedMime =
+      ALLOWED_IMAGE_MIME.has(file.type) ||
+      (!file.type && /\.(png|jpe?g|webp|gif)$/i.test(file.name));
+    if (!isAllowedMime) {
       setError('कृपया PNG, JPG, WebP वा GIF फोटो मात्र छान्नुहोस्।');
       e.target.value = '';
       return;
@@ -96,20 +99,28 @@ export function ShareNoticeModal({
       const result = typeof reader.result === 'string' ? reader.result : '';
       const img = new Image();
       img.onload = () => {
-        const maxWidth = 960;
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          setError('फोटो कम्प्रेस गर्न सकिएन। कृपया सानो फोटो प्रयोग गर्नुहोस्।');
-          return;
+        const attempts = [
+          { maxWidth: 960, quality: 0.72 },
+          { maxWidth: 760, quality: 0.56 },
+          { maxWidth: 600, quality: 0.45 },
+        ];
+        let safe: string | null = null;
+        for (const attempt of attempts) {
+          const scale = img.width > attempt.maxWidth ? attempt.maxWidth / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) continue;
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', attempt.quality);
+          const candidate = sanitizeNoticeImageUrl(compressed);
+          if (candidate && candidate.length <= 450_000) {
+            safe = candidate;
+            break;
+          }
         }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.72);
-        const safe = sanitizeNoticeImageUrl(compressed);
-        if (!safe || safe.length > 480_000) {
+        if (!safe) {
           setError('फोटो अझै ठूलो भयो। कृपया कम साइजको फोटो छान्नुहोस्।');
           return;
         }
@@ -117,7 +128,7 @@ export function ShareNoticeModal({
       };
       img.onerror = () => {
         const safe = sanitizeNoticeImageUrl(result);
-        if (safe && safe.length <= 480_000) {
+        if (safe && safe.length <= 450_000) {
           setImageUrl(safe);
         } else {
           setError('फोटो पढ्न सकिएन। कृपया अर्को फोटो प्रयास गर्नुहोस्।');
@@ -171,6 +182,8 @@ export function ShareNoticeModal({
 
       resetForm();
       onClose();
+    } catch {
+      setError('सूचना प्रकाशित गर्न सकिएन। इन्टरनेट जडान वा फोटो साइज जाँचेर पुनः प्रयास गर्नुहोस्।');
     } finally {
       setSubmitting(false);
     }

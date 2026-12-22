@@ -43,7 +43,7 @@ import {
 import { getAdaptiveCacheTtlMs } from '../utils/network';
 
 const DISMISSED_NOTIF_KEY = 'nepal_teacher_dismissed_notifs_v2';
-const TRANSFER_CACHE_TTL_MS = 60 * 60 * 1000;
+const TRANSFER_CACHE_TTL_MS = 10 * 60 * 1000;
 
 interface CachedTransferData {
   listings: TransferListing[];
@@ -187,7 +187,9 @@ export function useTransferStore() {
       return;
     }
 
-    setLoading(true);
+    if (!cached || force) {
+      setLoading(true);
+    }
     try {
       // Deduplicate in-flight loads + slim query limits to protect Firestore free daily quota
       const [

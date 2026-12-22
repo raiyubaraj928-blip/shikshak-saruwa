@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, Lock, Users } from 'lucide-react';
+import { ArrowLeftRight, Lock, RefreshCw, Users } from 'lucide-react';
 import { toNepaliDigits } from '../data/nepalAdminData';
 import type { PublicMatchRecord } from '../types';
 import { readUltraCache, readVaultCache, subscribeCacheSync } from '../utils/cache';
@@ -18,6 +18,7 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
     const hit = readUltraCache<PublicMatchRecord[]>(PUBLIC_MATCHES_CACHE_KEY);
     return !(hit && Array.isArray(hit.value));
   });
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,7 +35,7 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
     });
 
     const load = async () => {
-      const result = await fetchPublicMatches();
+      const result = await fetchPublicMatches(false);
       if (!cancelled) {
         setMatches(result.items);
         setLoading(false);
@@ -47,6 +48,17 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
       unsub();
     };
   }, [refreshSignal]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const result = await fetchPublicMatches(true);
+      setMatches(result.items);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
 
   return (
     <section
@@ -69,9 +81,21 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
           </p>
         </div>
 
-        <span className="inline-flex items-center self-start px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold tabular-nums whitespace-nowrap shrink-0">
-          जम्मा म्याच जोडी: {toNepaliDigits(matches.length)}
-        </span>
+        <div className="flex items-center gap-2 self-start shrink-0">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void handleRefresh()}
+            title="म्याच सूची ताजा गर्नुहोस्"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-[#172554] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            ताजा
+          </button>
+          <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold tabular-nums whitespace-nowrap">
+            जम्मा म्याच जोडी: {toNepaliDigits(matches.length)}
+          </span>
+        </div>
       </div>
 
       {loading ? (

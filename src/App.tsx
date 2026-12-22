@@ -219,9 +219,12 @@ export default function App() {
 
   const {
     notices,
+    loading: noticesLoading,
+    loadError: noticesLoadError,
     quotaExceeded: noticesQuotaExceeded,
     unreadNoticeIds,
     reportedIds,
+    refreshNotices,
     shareNotice,
     reportNotice,
     removeNoticeLocally,
@@ -2083,7 +2086,10 @@ export default function App() {
         >
           <NoticeBoard
             notices={notices}
+            loading={noticesLoading}
+            loadError={noticesLoadError}
             reportedIds={reportedIds}
+            onRefresh={() => void refreshNotices()}
             onOpenShareModal={() => {
               if (!user) {
                 pushToast('सूचना सेयर गर्न पहिले Google लगइन गर्नुहोस्।', 'warning');

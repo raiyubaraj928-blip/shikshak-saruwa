@@ -5,6 +5,7 @@ import {
   MapPin,
   Megaphone,
   Plus,
+  RefreshCw,
   ZoomIn,
 } from 'lucide-react';
 import type { SaruwaNotice } from '../types';
@@ -12,7 +13,10 @@ import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 
 interface NoticeBoardProps {
   notices: SaruwaNotice[];
+  loading?: boolean;
+  loadError?: string | null;
   reportedIds?: string[];
+  onRefresh?: () => void;
   onOpenShareModal: () => void;
   onReportNotice: (noticeId: string) => void;
   onSelectNotice: (notice: SaruwaNotice) => void;
@@ -20,7 +24,10 @@ interface NoticeBoardProps {
 
 export function NoticeBoard({
   notices,
+  loading = false,
+  loadError = null,
   reportedIds = [],
+  onRefresh,
   onOpenShareModal,
   onReportNotice,
   onSelectNotice,
@@ -29,7 +36,7 @@ export function NoticeBoard({
 
   return (
     <div className="space-y-5">
-      {/* Clean Header + Share Notice Button */}
+      {/* Clean Header + Refresh + Share Notice Button */}
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 pb-4 border-b border-slate-200">
         <div className="space-y-1">
           <h2 className="text-lg sm:text-xl font-bold text-[#172554] flex flex-wrap items-center gap-2">
@@ -41,18 +48,56 @@ export function NoticeBoard({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenShareModal}
-          className="inline-flex items-center justify-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start md:self-auto"
-        >
-          <Plus className="w-4 h-4" strokeWidth={2.5} />
-          नयाँ सरुवा सूचना हाल्नुहोस्
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          {onRefresh && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={onRefresh}
+              className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-[#172554] text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              ताजा गर्नुहोस्
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenShareModal}
+            className="inline-flex items-center justify-center gap-1.5 bg-[#c8102e] hover:bg-[#a50d26] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.5} />
+            नयाँ सरुवा सूचना हाल्नुहोस्
+          </button>
+        </div>
       </div>
 
+      {loadError && (
+        <div
+          role="alert"
+          className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950"
+        >
+          <span>{loadError}</span>
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="font-bold text-[#1e3a8a] hover:underline cursor-pointer whitespace-nowrap"
+            >
+              पुनः प्रयास गर्नुहोस्
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Notices Feed */}
-      {notices.length === 0 ? (
+      {loading && notices.length === 0 ? (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl px-6 py-10 text-center space-y-2">
+          <RefreshCw className="w-5 h-5 text-[#1e3a8a] animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-slate-700">
+            सरुवा सूचनाहरू लोड हुँदैछन्...
+          </p>
+        </div>
+      ) : notices.length === 0 ? (
         <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl px-6 py-10 text-center space-y-2">
           <p className="text-sm font-bold text-slate-900">
             हाल कुनै सरुवा सूचना उपलब्ध छैन

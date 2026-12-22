@@ -15,10 +15,8 @@ import { useAuth } from '../components/AuthProvider';
 import type { ShareNoticePayload } from '../components/ShareNoticeModal';
 import {
   db,
-  handleFirestoreError,
   isQuotaExceededError,
   makeSafeDocId,
-  OperationType,
 } from '../lib/firebase';
 import type { SaruwaNotice } from '../types';
 import {
@@ -36,7 +34,7 @@ import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 const SEEN_NOTICE_IDS_KEY = 'nepal_teacher_seen_notice_ids_v2';
 const REPORTED_NOTICE_IDS_KEY = 'nepal_teacher_reported_notice_ids_v2';
 const NOTICES_ULTRA_KEY = 'notices';
-const NOTICES_CACHE_TTL_MS = 60 * 60 * 1000;
+const NOTICES_CACHE_TTL_MS = 5 * 60 * 1000;
 
 function readCachedNotices(): { items: SaruwaNotice[]; fresh: boolean } | null {
   const hit = readUltraCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY);
@@ -81,6 +79,8 @@ export function useNoticesStore(options?: UseNoticesOptions) {
   const [notices, setNotices] = useState<SaruwaNotice[]>(
     () => readCachedNotices()?.items ?? []
   );
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [seenIds, setSeenIds] = useState<string[]>(() => readIdList(SEEN_NOTICE_IDS_KEY));
   const [reportedIds, setReportedIds] = useState<string[]>(() =>
@@ -89,6 +89,14 @@ export function useNoticesStore(options?: UseNoticesOptions) {
   const onNewLiveNoticeRef = useRef(options?.onNewLiveNotice);
   onNewLiveNoticeRef.current = options?.onNewLiveNotice;
   const selfSubmittedIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -106,43 +114,42 @@ export function useNoticesStore(options?: UseNoticesOptions) {
     }
   }, [reportedIds]);
 
-  // 6-layer cached fetch on public saruwa_notices + cross-tab BroadcastChannel sync
-  useEffect(() => {
-    let cancelled = false;
-    const unsubSync = subscribeCacheSync((msg) => {
-      if (msg.type === 'QUOTA_COOLDOWN') {
-        setQuotaExceeded(true);
-        return;
-      }
-      if (msg.type === 'CACHE_UPDATED' && msg.key === NOTICES_ULTRA_KEY) {
-        void readVaultCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY).then((hit) => {
-          if (!cancelled && hit && Array.isArray(hit.value)) {
-            setNotices(hit.value);
-          }
-        });
-      }
-    });
-
-    const loadNotices = async () => {
-      // Check Layer 1 (Memory) → Layer 2 (localStorage) → Layer 3 (IndexedDB Vault)
+  // Cached fetch on public saruwa_notices + cross-tab BroadcastChannel sync + manual refresh
+  const loadNotices = useCallback(async (forceRefresh = false) => {
+    if (!forceRefresh) {
       const vaultHit = await readVaultCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY);
-      if (!cancelled && vaultHit && Array.isArray(vaultHit.value) && vaultHit.value.length > 0) {
+      if (
+        mountedRef.current &&
+        vaultHit &&
+        Array.isArray(vaultHit.value) &&
+        vaultHit.value.length > 0
+      ) {
         setNotices(vaultHit.value);
         if (vaultHit.fresh) return;
       }
-      if (isInQuotaCooldown()) {
-        if (!cancelled) setQuotaExceeded(true);
-        return;
+    }
+    if (isInQuotaCooldown()) {
+      if (mountedRef.current) {
+        setQuotaExceeded(true);
+        setLoading(false);
       }
+      return;
+    }
 
-      const noticesPath = 'saruwa_notices';
-      try {
-        const items = await withTimeoutRetry(() =>
+    if (mountedRef.current) {
+      setLoading(true);
+      setLoadError(null);
+    }
+
+    const noticesPath = 'saruwa_notices';
+    try {
+      const items = await withTimeoutRetry(
+        () =>
           dedupeInFlight('fetch_public_notices', async () => {
             const q = query(
               collection(db, noticesPath),
               where('isPublic', '==', true),
-              limit(20)
+              limit(30)
             );
             const snapshot = await getDocs(q);
             const mapped: SaruwaNotice[] = snapshot.docs.map((d) => {
@@ -162,32 +169,57 @@ export function useNoticesStore(options?: UseNoticesOptions) {
                 isPublic: Boolean(data.isPublic),
               };
             });
-            mapped.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
+            mapped.sort(
+              (a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id)
+            );
             return mapped;
-          })
-        );
+          }),
+        { timeoutMs: 12000, retries: 1, retryDelayMs: 700 }
+      );
 
-        if (cancelled) return;
-        setQuotaExceeded(false);
-        setNotices(items);
+      if (!mountedRef.current) return;
+      setQuotaExceeded(false);
+      setLoadError(null);
+      setNotices(items);
+      if (items.length > 0) {
         writeCachedNotices(items);
-      } catch (error) {
-        if (cancelled) return;
-        if (isQuotaExceededError(error)) {
-          markQuotaCooldown();
-          setQuotaExceeded(true);
-          return;
-        }
-        console.error('Failed to load saruwa_notices:', error);
       }
-    };
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (isQuotaExceededError(error)) {
+        markQuotaCooldown();
+        setQuotaExceeded(true);
+        return;
+      }
+      console.error('Failed to load saruwa_notices:', error);
+      setLoadError('सरुवा सूचनाहरू लोड गर्न समय लाग्यो। कृपया "ताजा गर्नुहोस्" बटन थिचेर पुनः प्रयास गर्नुहोस्।');
+    } finally {
+      if (mountedRef.current) setLoading(false);
+    }
+  }, []);
 
-    void loadNotices();
+  useEffect(() => {
+    const unsubSync = subscribeCacheSync((msg) => {
+      if (msg.type === 'QUOTA_COOLDOWN') {
+        setQuotaExceeded(true);
+        return;
+      }
+      if (msg.type === 'CACHE_UPDATED' && msg.key === NOTICES_ULTRA_KEY) {
+        void readVaultCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY).then((hit) => {
+          if (mountedRef.current && hit && Array.isArray(hit.value)) {
+            setNotices(hit.value);
+          }
+        });
+      }
+    });
+
+    void loadNotices(false);
     return () => {
-      cancelled = true;
       unsubSync();
     };
-  }, []);
+  }, [loadNotices]);
+
+  const refreshNotices = useCallback(() => loadNotices(true), [loadNotices]);
 
   const shareNotice = useCallback(
     async (
@@ -197,6 +229,12 @@ export function useNoticesStore(options?: UseNoticesOptions) {
         return {
           ok: false,
           error: 'सूचना सेयर गर्न पहिले Google लगइन गर्नुहोस्।',
+        };
+      }
+      if (!user.emailVerified) {
+        return {
+          ok: false,
+          error: 'सूचना अपलोड गर्न प्रमाणित (verified) Google खाता चाहिन्छ। कृपया पुनः लगइन गर्नुहोस्।',
         };
       }
 
@@ -265,7 +303,26 @@ export function useNoticesStore(options?: UseNoticesOptions) {
         });
         return { ok: true, notice: created };
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, path);
+        console.error('Failed to share saruwa_notice:', path, error);
+        if (isQuotaExceededError(error)) {
+          markQuotaCooldown();
+          setQuotaExceeded(true);
+          return {
+            ok: false,
+            error: 'आजको Firebase निःशुल्क सीमा पूरा भएको छ। कृपया पछि पुनः प्रयास गर्नुहोस्।',
+          };
+        }
+        const msg = error instanceof Error ? error.message : String(error);
+        if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+          return {
+            ok: false,
+            error: 'सूचना सुरक्षित गर्न अनुमति मिलेन। फोटो सानो बनाएर वा बिना फोटो पुनः प्रयास गर्नुहोस्।',
+          };
+        }
+        return {
+          ok: false,
+          error: 'सूचना अपलोड गर्न सकिएन। इन्टरनेट जडान जाँचेर पुनः प्रयास गर्नुहोस्।',
+        };
       }
     },
     [user]
@@ -287,7 +344,16 @@ export function useNoticesStore(options?: UseNoticesOptions) {
         setReportedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
         return { ok: true };
       } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, path);
+        console.error('Failed to report saruwa_notice:', path, error);
+        if (isQuotaExceededError(error)) {
+          markQuotaCooldown();
+          setQuotaExceeded(true);
+          return {
+            ok: false,
+            error: 'आजको Firebase निःशुल्क सीमा पूरा भएको छ।',
+          };
+        }
+        return { ok: false, error: 'रिपोर्ट पठाउन सकिएन। कृपया पुनः प्रयास गर्नुहोस्।' };
       }
     },
     [user, reportedIds]
@@ -315,9 +381,12 @@ export function useNoticesStore(options?: UseNoticesOptions) {
 
   return {
     notices,
+    loading,
+    loadError,
     quotaExceeded,
     unreadNoticeIds,
     reportedIds,
+    refreshNotices,
     shareNotice,
     reportNotice,
     removeNoticeLocally,

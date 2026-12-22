@@ -22,7 +22,7 @@ import {
 import { getAdaptiveCacheTtlMs, withTimeoutRetry } from './network';
 
 export const PUBLIC_MATCHES_CACHE_KEY = 'public_matches';
-const PUBLIC_MATCHES_CACHE_TTL_MS = 60 * 60 * 1000;
+const PUBLIC_MATCHES_CACHE_TTL_MS = 10 * 60 * 1000;
 const SYNCED_PAIRS_STORAGE_PREFIX = 'shikshak_synced_pub_matches_';
 
 const inMemorySyncedPairs = new Set<string>();
@@ -59,12 +59,12 @@ function markPairSynced(uid: string, pairId: string): void {
   }
 }
 
-export async function fetchPublicMatches(): Promise<{
+export async function fetchPublicMatches(forceRefresh = false): Promise<{
   items: PublicMatchRecord[];
   fromCache: boolean;
 }> {
   const cached = await readVaultCache<PublicMatchRecord[]>(PUBLIC_MATCHES_CACHE_KEY);
-  if (cached && Array.isArray(cached.value) && cached.fresh) {
+  if (!forceRefresh && cached && Array.isArray(cached.value) && cached.fresh) {
     return { items: cached.value, fromCache: true };
   }
 
@@ -76,41 +76,43 @@ export async function fetchPublicMatches(): Promise<{
   }
 
   try {
-    const items = await withTimeoutRetry(() =>
-      dedupeInFlight('fetch_public_matches', async () => {
-        const q = query(
-          collection(db, 'public_matches'),
-          where('isPublic', '==', true),
-          limit(30)
-        );
-        const snapshot = await getDocs(q);
-        const mapped: PublicMatchRecord[] = snapshot.docs
-          .map((d) => {
-            const data = d.data();
-            const nameA = String(data.nameA ?? '').trim();
-            const nameB = String(data.nameB ?? '').trim();
-            const matchedAt = String(data.matchedAt ?? '').trim();
-            const rawScore = Number(data.matchScore);
-            const matchScore: 100 | 80 | 50 =
-              rawScore === 50 ? 50 : rawScore === 80 ? 80 : 100;
-            return {
-              pairId: d.id,
-              nameA,
-              nameB,
-              matchedAt,
-              matchScore,
-            };
-          })
-          .filter((item) => item.nameA.length > 0 && item.nameB.length > 0);
+    const items = await withTimeoutRetry(
+      () =>
+        dedupeInFlight('fetch_public_matches', async () => {
+          const q = query(
+            collection(db, 'public_matches'),
+            where('isPublic', '==', true),
+            limit(30)
+          );
+          const snapshot = await getDocs(q);
+          const mapped: PublicMatchRecord[] = snapshot.docs
+            .map((d) => {
+              const data = d.data();
+              const nameA = String(data.nameA ?? '').trim();
+              const nameB = String(data.nameB ?? '').trim();
+              const matchedAt = String(data.matchedAt ?? '').trim();
+              const rawScore = Number(data.matchScore);
+              const matchScore: 100 | 80 | 50 =
+                rawScore === 50 ? 50 : rawScore === 80 ? 80 : 100;
+              return {
+                pairId: d.id,
+                nameA,
+                nameB,
+                matchedAt,
+                matchScore,
+              };
+            })
+            .filter((item) => item.nameA.length > 0 && item.nameB.length > 0);
 
-        mapped.sort(
-          (a, b) =>
-            (b.matchScore ?? 100) - (a.matchScore ?? 100) ||
-            b.matchedAt.localeCompare(a.matchedAt) ||
-            a.nameA.localeCompare(b.nameA)
-        );
-        return mapped;
-      })
+          mapped.sort(
+            (a, b) =>
+              (b.matchScore ?? 100) - (a.matchScore ?? 100) ||
+              b.matchedAt.localeCompare(a.matchedAt) ||
+              a.nameA.localeCompare(b.nameA)
+          );
+          return mapped;
+        }),
+      { timeoutMs: 8000, retries: 1, retryDelayMs: 500 }
     );
 
     writeUltraCache(
