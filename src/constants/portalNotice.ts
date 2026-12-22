@@ -2,6 +2,9 @@ import type { SaruwaNotice } from '../types';
 
 export const OFFICIAL_PORTAL_URL = 'https://mutual-saruwa.vercel.app/';
 
+export const MATCH_CONSENT_LABEL =
+  'मेरो नाम म्याच सूचीमा देखिन र म्याच भएका व्यक्तिसँग सम्पर्क खुल्न म सहमत छु';
+
 export function isNetlifyHost(): boolean {
   if (typeof window === 'undefined') return false;
   return window.location.hostname.toLowerCase().endsWith('.netlify.app');

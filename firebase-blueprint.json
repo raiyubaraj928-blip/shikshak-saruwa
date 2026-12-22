@@ -8,6 +8,8 @@
         "displayName": { "type": "string", "maxLength": 120 },
         "savedIds": { "type": "array", "description": "Up to 100 saved listing IDs" },
         "checkedDocs": { "type": "array", "description": "Up to 50 checked document checklist IDs" },
+        "consentAccepted": { "type": "boolean" },
+        "consentAcceptedAt": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

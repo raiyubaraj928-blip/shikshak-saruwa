@@ -51,6 +51,25 @@ interface CachedTransferData {
   contactRequests: Record<string, ContactRequestRecord>;
   incomingRequests: IncomingContactRequestRecord[];
   blockedUsers: BlockedUserRecord[];
+  consentAccepted?: boolean;
+}
+
+const CONSENT_STORAGE_PREFIX = 'shikshak_consent_v1_';
+
+function readLocalConsent(uid: string): boolean {
+  try {
+    return window.localStorage.getItem(`${CONSENT_STORAGE_PREFIX}${uid}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeLocalConsent(uid: string): void {
+  try {
+    window.localStorage.setItem(`${CONSENT_STORAGE_PREFIX}${uid}`, '1');
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function readTransferCache(uid: string): { data: CachedTransferData; fresh: boolean } | null {
@@ -131,6 +150,7 @@ export function useTransferStore() {
   const [listings, setListings] = useState<TransferListing[]>([]);
   const [loading, setLoading] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [contactRequests, setContactRequests] = useState<Record<string, ContactRequestRecord>>({});
   const [incomingRequests, setIncomingRequests] = useState<IncomingContactRequestRecord[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserRecord[]>([]);
@@ -154,6 +174,7 @@ export function useTransferStore() {
     if (!user) {
       setListings([]);
       setSavedIds([]);
+      setConsentAccepted(false);
       setContactRequests({});
       setIncomingRequests([]);
       setBlockedUsers([]);
@@ -174,12 +195,15 @@ export function useTransferStore() {
     if (cached) {
       setListings(cached.listings);
       setSavedIds(cached.savedIds);
+      setConsentAccepted(Boolean(cached.consentAccepted || readLocalConsent(user.uid)));
       setContactRequests(cached.contactRequests);
       setIncomingRequests(cached.incomingRequests);
       setBlockedUsers(cached.blockedUsers);
       if (!force && cachedHit?.fresh) {
         return;
       }
+    } else if (readLocalConsent(user.uid)) {
+      setConsentAccepted(true);
     }
 
     if (!force && isInQuotaCooldown()) {
@@ -287,6 +311,7 @@ export function useTransferStore() {
 
       let nextListings = cached?.listings ?? [];
       let nextSavedIds = cached?.savedIds ?? [];
+      let nextConsentAccepted = Boolean(cached?.consentAccepted || readLocalConsent(user.uid));
       let nextContactRequests = cached?.contactRequests ?? {};
       let nextIncoming = cached?.incomingRequests ?? [];
       let nextBlocked = cached?.blockedUsers ?? [];
@@ -328,10 +353,15 @@ export function useTransferStore() {
         if (profileRes.value.exists()) {
           const pData = profileRes.value.data();
           nextSavedIds = Array.isArray(pData.savedIds) ? pData.savedIds.slice(0, 100) : [];
+          if (pData.consentAccepted === true) {
+            nextConsentAccepted = true;
+            writeLocalConsent(user.uid);
+          }
         } else {
           nextSavedIds = [];
         }
         setSavedIds(nextSavedIds);
+        setConsentAccepted(nextConsentAccepted);
       }
 
       if (sentReqRes.status === 'fulfilled') {
@@ -406,6 +436,7 @@ export function useTransferStore() {
           contactRequests: nextContactRequests,
           incomingRequests: nextIncoming,
           blockedUsers: nextBlocked,
+          consentAccepted: nextConsentAccepted,
         });
       }
     } finally {
@@ -445,23 +476,35 @@ export function useTransferStore() {
       if (!user) return;
       const userRef = doc(db, 'users', user.uid);
       const path = `users/${user.uid}`;
+      const localConsent = readLocalConsent(user.uid);
       try {
         const existing = await getDoc(userRef);
         if (existing.exists()) {
-          await updateDoc(userRef, {
+          const existingData = existing.data() as Record<string, unknown>;
+          const payload: Record<string, unknown> = {
             displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
             savedIds: nextSaved.slice(0, 100),
             checkedDocs: [],
             updatedAt: serverTimestamp(),
-          });
+          };
+          if (localConsent && existingData.consentAccepted !== true) {
+            payload.consentAccepted = true;
+            payload.consentAcceptedAt = new Date().toISOString().slice(0, 40);
+          }
+          await updateDoc(userRef, payload);
         } else {
-          await setDoc(userRef, {
+          const payload: Record<string, unknown> = {
             displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
             savedIds: nextSaved.slice(0, 100),
             checkedDocs: [],
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
-          });
+          };
+          if (localConsent) {
+            payload.consentAccepted = true;
+            payload.consentAcceptedAt = new Date().toISOString().slice(0, 40);
+          }
+          await setDoc(userRef, payload);
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, path);
@@ -469,6 +512,50 @@ export function useTransferStore() {
     },
     [user]
   );
+
+  const recordConsent = useCallback(async () => {
+    if (!user) return;
+    writeLocalConsent(user.uid);
+    setConsentAccepted(true);
+    const cached = readTransferCache(user.uid);
+    if (cached?.data) {
+      writeTransferCache(user.uid, { ...cached.data, consentAccepted: true });
+    }
+
+    const userRef = doc(db, 'users', user.uid);
+    const path = `users/${user.uid}`;
+    const acceptedAt = new Date().toISOString().slice(0, 40);
+    try {
+      const existing = await getDoc(userRef);
+      if (existing.exists()) {
+        const existingData = existing.data() as Record<string, unknown>;
+        if (existingData.consentAccepted === true) return;
+        await updateDoc(userRef, {
+          displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
+          consentAccepted: true,
+          consentAcceptedAt: acceptedAt,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(userRef, {
+          displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
+          savedIds: savedIds.slice(0, 100),
+          checkedDocs: [],
+          consentAccepted: true,
+          consentAcceptedAt: acceptedAt,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        markQuotaCooldown();
+        setQuotaExceeded(true);
+        return;
+      }
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  }, [user, savedIds]);
 
   const addListing = useCallback(
     async (listing: TransferListing): Promise<TransferListing | null> => {
@@ -844,12 +931,14 @@ export function useTransferStore() {
     loading,
     quotaExceeded,
     savedIds,
+    consentAccepted,
     contactRequests,
     incomingRequests,
     blockedUsers,
     notifications,
     dismissedNotificationIds,
     reloadData,
+    recordConsent,
     addListing,
     updateListing,
     toggleListingHidden,

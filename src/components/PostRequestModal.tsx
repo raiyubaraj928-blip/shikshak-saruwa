@@ -9,12 +9,15 @@ import {
   TEACHING_LEVELS,
   toNepaliDigits,
 } from '../data/nepalAdminData';
+import { MATCH_CONSENT_LABEL } from '../constants/portalNotice';
 import type { LocationEntry, TransferListing, TransferType } from '../types';
 import { CascadingLocationSelect } from './CascadingLocationSelect';
 
 interface PostRequestModalProps {
   isOpen: boolean;
   initialListing?: TransferListing | null;
+  consentAccepted?: boolean;
+  onConsentAccepted?: () => void;
   onClose: () => void;
   onSubmit: (listing: TransferListing) => void;
 }
@@ -22,6 +25,8 @@ interface PostRequestModalProps {
 export function PostRequestModal({
   isOpen,
   initialListing = null,
+  consentAccepted = false,
+  onConsentAccepted,
   onClose,
   onSubmit,
 }: PostRequestModalProps) {
@@ -43,6 +48,7 @@ export function PostRequestModal({
     { province: '', district: '', palika: '', ward: '' },
   ]);
   const [remarks, setRemarks] = useState('');
+  const [consentChecked, setConsentChecked] = useState(consentAccepted);
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -75,6 +81,7 @@ export function PostRequestModal({
           : [{ province: '', district: '', palika: '', ward: '' }]
       );
       setRemarks(initialListing.remarks);
+      setConsentChecked(true);
       setFormError('');
     } else {
       resetForm();
@@ -181,6 +188,7 @@ export function PostRequestModal({
     setTransferType('अन्तर-जिल्ला');
     setDesiredLocations([{ province: '', district: '', palika: '', ward: '' }]);
     setRemarks('');
+    setConsentChecked(Boolean(consentAccepted));
     setFormError('');
   };
 
@@ -232,6 +240,13 @@ export function PostRequestModal({
       setFormError('कम्तीमा १ वटा सरुवा हुन चाहेको पालिका छान्नुहोस्।');
       return;
     }
+
+    if (!consentChecked) {
+      setFormError(`कृपया अगाडि बढ्नुअघि सहमतिमा टिक लगाउनुहोस्: "${MATCH_CONSENT_LABEL}"`);
+      return;
+    }
+
+    onConsentAccepted?.();
 
     const newListing: TransferListing = {
       id: initialListing ? initialListing.id : `post-${Date.now()}`,
@@ -725,6 +740,19 @@ export function PostRequestModal({
                 className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 transition-colors focus:border-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/15 resize-y"
               />
             </div>
+            <label className="flex items-start gap-3 p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 cursor-pointer transition-colors">
+              <input
+                id="post-consent-checkbox"
+                type="checkbox"
+                required
+                checked={consentChecked}
+                onChange={(e) => setConsentChecked(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-emerald-700 shrink-0 cursor-pointer"
+              />
+              <span className="text-xs sm:text-sm font-semibold text-[#172554] leading-relaxed">
+                {MATCH_CONSENT_LABEL} <span className="text-[#c8102e]">*</span>
+              </span>
+            </label>
           </div>
 
           <div className="sticky bottom-0 bg-slate-50 border-t border-slate-200 px-6 py-4 flex items-center justify-end gap-3">

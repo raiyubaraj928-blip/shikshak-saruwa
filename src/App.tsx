@@ -24,6 +24,7 @@ import { useAuth } from './components/AuthProvider';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import type { ActiveCallSession } from './components/CallModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ConsentSignInModal } from './components/ConsentSignInModal';
 import { CyclicLoopCard } from './components/CyclicLoopCard';
 import { DetailModal } from './components/DetailModal';
 import { Header } from './components/Header';
@@ -107,16 +108,18 @@ import { syncPublicMatchPair } from './utils/publicMatches';
 type PortalTab = 'matches' | 'threeWay' | 'fourWay' | 'requests' | 'saved' | 'mine';
 
 export default function App() {
-  const { user, signInWithGoogle } = useAuth();
+  const { user, signingIn, signInWithGoogle } = useAuth();
   const {
     listings,
     quotaExceeded: transferQuotaExceeded,
     savedIds,
+    consentAccepted,
     contactRequests,
     incomingRequests,
     blockedUsers,
     notifications,
     dismissedNotificationIds,
+    recordConsent,
     addListing,
     updateListing,
     toggleListingHidden,
@@ -137,6 +140,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<PortalTab>('matches');
 
   const [postModalOpen, setPostModalOpen] = useState(false);
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const [pendingConsentSave, setPendingConsentSave] = useState(false);
   const [editingListing, setEditingListing] = useState<TransferListing | null>(null);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -208,14 +213,46 @@ export default function App() {
     [pushToast]
   );
 
+  const runGoogleSignIn = useCallback(
+    async (withConsent: boolean) => {
+      const res = await signInWithGoogle();
+      if (!res.ok && res.error) {
+        pushToast(res.error, 'warning');
+      } else if (res.ok) {
+        if (withConsent) {
+          try {
+            window.localStorage.setItem('shikshak_signup_consent_v1', '1');
+          } catch {
+            // Ignore storage errors
+          }
+          setPendingConsentSave(true);
+        }
+        setConsentModalOpen(false);
+        pushToast('Google लगइन सफल भयो!', 'success');
+      }
+    },
+    [signInWithGoogle, pushToast]
+  );
+
+  useEffect(() => {
+    if (!user || !pendingConsentSave) return;
+    setPendingConsentSave(false);
+    void recordConsent();
+  }, [user, pendingConsentSave, recordConsent]);
+
   const handleSignIn = useCallback(async () => {
-    const res = await signInWithGoogle();
-    if (!res.ok && res.error) {
-      pushToast(res.error, 'warning');
-    } else if (res.ok) {
-      pushToast('Google लगइन सफल भयो!', 'success');
+    let alreadyConsented = false;
+    try {
+      alreadyConsented = window.localStorage.getItem('shikshak_signup_consent_v1') === '1';
+    } catch {
+      alreadyConsented = false;
     }
-  }, [signInWithGoogle, pushToast]);
+    if (!alreadyConsented) {
+      setConsentModalOpen(true);
+      return;
+    }
+    await runGoogleSignIn(false);
+  }, [runGoogleSignIn]);
 
   const {
     notices,
@@ -2194,9 +2231,18 @@ export default function App() {
         onSubmit={handleShareNotice}
       />
 
+      <ConsentSignInModal
+        isOpen={consentModalOpen}
+        signingIn={signingIn}
+        onClose={() => setConsentModalOpen(false)}
+        onConfirmSignIn={() => void runGoogleSignIn(true)}
+      />
+
       <PostRequestModal
         isOpen={postModalOpen}
         initialListing={editingListing}
+        consentAccepted={consentAccepted}
+        onConsentAccepted={() => void recordConsent()}
         onClose={() => {
           setPostModalOpen(false);
           setEditingListing(null);

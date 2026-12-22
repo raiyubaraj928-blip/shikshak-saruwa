@@ -68,12 +68,18 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     function isValidUserProfile(data) {
       return data.keys().hasAll(['displayName', 'savedIds', 'checkedDocs', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['displayName', 'savedIds', 'checkedDocs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'displayName', 'savedIds', 'checkedDocs',
+          'consentAccepted', 'consentAcceptedAt',
+          'createdAt', 'updatedAt'
+        ])
         && data.displayName is string && data.displayName.size() <= 120
         && data.savedIds is list && data.savedIds.size() <= 100
         && (data.savedIds.size() == 0 || data.savedIds[0] is string)
         && data.checkedDocs is list && data.checkedDocs.size() <= 50
         && (data.checkedDocs.size() == 0 || data.checkedDocs[0] is string)
+        && (!('consentAccepted' in data) || data.consentAccepted is bool)
+        && isOptionalString(data, 'consentAcceptedAt', 40)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -367,7 +373,10 @@ service cloud.firestore {
         && (isOwner(userId) || isAdmin())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'savedIds', 'checkedDocs', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'savedIds', 'checkedDocs',
+          'consentAccepted', 'consentAcceptedAt', 'updatedAt'
+        ]);
       allow delete: if isAdmin();
     }
 
