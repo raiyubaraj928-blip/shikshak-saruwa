@@ -26,15 +26,15 @@ export function QRShareModal({ isOpen, onClose }: QRShareModalProps) {
       className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="donate-developer-title"
+      aria-labelledby="support-developer-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-xs overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 bg-[#172554] text-white flex items-center justify-between gap-3">
-          <h2 id="donate-developer-title" className="text-base font-bold">
-            Donate Developer
+          <h2 id="support-developer-title" className="text-base font-bold">
+            Support Developer
           </h2>
           <button
             type="button"
@@ -49,7 +49,7 @@ export function QRShareModal({ isOpen, onClose }: QRShareModalProps) {
         <div className="p-5 bg-white">
           <img
             src={DEVELOPER_QR_IMAGE}
-            alt="Donate Developer"
+            alt="Support Developer"
             className="w-full h-auto rounded-lg object-contain bg-white"
           />
         </div>
