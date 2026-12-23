@@ -1,4 +1,4 @@
-import { LogIn, LogOut, MessageCircle, Plus, QrCode, ShieldCheck } from 'lucide-react';
+import { LogIn, LogOut, Plus, QrCode, ShieldCheck } from 'lucide-react';
 import type { MatchNotification, SaruwaNotice, TransferListing } from '../types';
 import { useAuth } from './AuthProvider';
 import { NotificationBell } from './NotificationBell';
@@ -17,8 +17,6 @@ interface HeaderProps {
   onOpenGuide: () => void;
   onOpenDocuments: () => void;
   onOpenAdmin?: () => void;
-  onOpenInbox?: () => void;
-  unreadChatCount?: number;
   onOpenQR?: () => void;
   onJumpToMatcher: () => void;
   onJumpToDirectory: () => void;
@@ -39,8 +37,6 @@ export function Header({
   onOpenGuide,
   onOpenDocuments,
   onOpenAdmin,
-  onOpenInbox,
-  unreadChatCount = 0,
   onOpenQR,
   onJumpToMatcher,
   onJumpToDirectory,
@@ -120,22 +116,6 @@ export function Header({
         </nav>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {user && onOpenInbox && (
-            <button
-              type="button"
-              onClick={onOpenInbox}
-              title="च्याट / कल"
-              aria-label="च्याट / कल"
-              className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
-            >
-              <MessageCircle className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-              {unreadChatCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] sm:min-w-[18px] sm:h-[18px] px-1 rounded-full bg-[#c8102e] border border-[#172554] text-white text-[10px] font-bold leading-none grid place-items-center tabular-nums">
-                  {unreadChatCount > 9 ? '9+' : unreadChatCount}
-                </span>
-              )}
-            </button>
-          )}
           {onOpenQR && (
             <button
               type="button"

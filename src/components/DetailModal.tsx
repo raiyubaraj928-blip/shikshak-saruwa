@@ -12,7 +12,6 @@ import {
   Phone,
   Send,
   ShieldCheck,
-  Video,
   X,
 } from 'lucide-react';
 import { formatWardLabel, toNepaliDigits } from '../data/nepalAdminData';
@@ -34,8 +33,6 @@ interface DetailModalProps {
   onToggleHidden?: (id: string) => void;
   onJumpToMatcher: () => void;
   onOpenDocuments: (listing: TransferListing, partner: TransferListing | null) => void;
-  onStartChat?: (listing: TransferListing) => void;
-  onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
   onOpenTracker?: (listing: TransferListing) => void;
   onReportBlock?: (listing: TransferListing) => void;
   onClose: () => void;
@@ -56,8 +53,6 @@ export function DetailModal({
   onToggleHidden,
   onJumpToMatcher,
   onOpenDocuments,
-  onStartChat,
-  onStartCall,
   onOpenTracker,
   onReportBlock,
   onClose,
@@ -246,7 +241,7 @@ export function DetailModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div>
-                  <div className="text-xs text-slate-500">मोबाइल / WhatsApp नं.</div>
+                  <div className="text-xs text-slate-500">WhatsApp नम्बर</div>
                   <div className="inline-flex items-center gap-1.5 font-semibold text-slate-900 mt-0.5 tabular-nums">
                     <Phone className="w-3.5 h-3.5 text-slate-500" />
                     {listing.phone}
@@ -317,7 +312,7 @@ export function DetailModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white border border-emerald-200/80 rounded-lg px-4 py-3 text-sm">
                 <div>
-                  <div className="text-xs text-slate-500">मोबाइल / WhatsApp नं.</div>
+                  <div className="text-xs text-slate-500">WhatsApp नम्बर</div>
                   <a
                     href={`tel:${listing.phone.replace(/[^\d+]/g, '')}`}
                     className="inline-flex items-center gap-1.5 font-bold text-[#172554] hover:text-[#1e3a8a] mt-0.5 tabular-nums"
@@ -339,72 +334,56 @@ export function DetailModal({
                 {matchScore === 50 ? (
                   <>
                     यो <strong>५०% जिल्ला स्तरको म्याच</strong>
-                    {matchReason ? ` (${matchReason})` : ''} भएको हुँदा यो शिक्षकसँग सिधै एपभित्र{' '}
-                    <strong>च्याट, अडियो कल, भिडियो कल</strong> र अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
+                    {matchReason ? ` (${matchReason})` : ''} भएको हुँदा यो शिक्षकसँग सिधै{' '}
+                    <strong>WhatsApp मार्फत च्याट, अडियो कल, भिडियो कल</strong> र अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
                   </>
                 ) : (
                   <>
                     तपाईंको प्रोफाइलसँग <strong>{toNepaliDigits(matchScore || 100)}% म्याच</strong>
-                    {matchReason ? ` (${matchReason})` : ''} भएको हुँदा यो शिक्षकसँग सिधै एपभित्र{' '}
-                    <strong>च्याट, अडियो कल, भिडियो कल</strong> वा अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
+                    {matchReason ? ` (${matchReason})` : ''} भएको हुँदा यो शिक्षकसँग सिधै{' '}
+                    <strong>WhatsApp मार्फत च्याट, अडियो कल, भिडियो कल</strong> र अनुसूची–१७ / सहमति पत्र सुविधा खुला गरिएको छ।
                   </>
                 )}
               </p>
 
-              {listing.ownerId && (onStartChat || onStartCall) && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {onStartChat && (
-                    <button
-                      type="button"
-                      onClick={() => onStartChat(listing)}
-                      className="inline-flex items-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      च्याट गर्नुहोस्
-                    </button>
-                  )}
-                  {onStartCall && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onStartCall(listing, 'audio')}
-                        className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                        अडियो कल
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onStartCall(listing, 'video')}
-                        className="inline-flex items-center gap-1.5 bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <Video className="w-3.5 h-3.5" />
-                        भिडियो कल
-                      </button>
-                    </>
-                  )}
-                  {onOpenTracker && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenTracker(listing)}
-                      className="inline-flex items-center gap-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <ClipboardCheck className="w-3.5 h-3.5" />
-                      प्रक्रिया ट्र्याकर
-                    </button>
-                  )}
-                  {onReportBlock && (
-                    <button
-                      type="button"
-                      onClick={() => onReportBlock(listing)}
-                      className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Flag className="w-3.5 h-3.5" />
-                      रिपोर्ट / ब्लक
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <a
+                  href={buildWhatsAppUrl(listing.phone, messageText)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 bg-[#15803d] hover:bg-[#166534] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp मा च्याट / कल गर्नुहोस्
+                </a>
+                <a
+                  href={`tel:${listing.phone.replace(/[^\d+]/g, '')}`}
+                  className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 text-[#172554] border border-slate-300 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5 text-emerald-700" />
+                  फोन कल
+                </a>
+                {onOpenTracker && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTracker(listing)}
+                    className="inline-flex items-center gap-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5" />
+                    प्रक्रिया ट्र्याकर
+                  </button>
+                )}
+                {onReportBlock && (
+                  <button
+                    type="button"
+                    onClick={() => onReportBlock(listing)}
+                    className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    रिपोर्ट / ब्लक
+                  </button>
+                )}
+              </div>
 
               <div className="pt-3 border-t border-emerald-200/70">
                 <label
@@ -484,7 +463,7 @@ export function DetailModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-white/80 border border-amber-200 rounded-lg px-4 py-3">
                 <div>
-                  <div className="text-xs text-slate-500">मोबाइल / WhatsApp नं.</div>
+                  <div className="text-xs text-slate-500">WhatsApp नम्बर</div>
                   <div className="font-semibold text-slate-700 mt-0.5 tabular-nums">
                     {maskedPhone}{' '}
                     <span className="text-xs font-normal text-slate-500">(स्वीकार भएपछि खुल्छ)</span>
@@ -496,8 +475,8 @@ export function DetailModal({
                 </div>
               </div>
               <p className="text-xs text-amber-950 leading-relaxed">
-                दुवैको चाहेको <strong>जिल्ला</strong> मिल्छ तर पालिका फरक छ। सुरक्षाको लागि सीधा अडियो/भिडियो कल बन्द राखिएको छ —
-                पहिले <strong>कुराकानी अनुरोध (Request)</strong> पठाउनुहोस्। अर्को शिक्षकले स्वीकार गरेपछि च्याट र कल स्वतः खुल्नेछ।
+                दुवैको चाहेको <strong>जिल्ला</strong> मिल्छ तर पालिका फरक छ। सुरक्षाको लागि सीधा WhatsApp नम्बर गोप्य राखिएको छ —
+                पहिले <strong>कुराकानी अनुरोध (Request)</strong> पठाउनुहोस्। अर्को शिक्षकले स्वीकार गरेपछि WhatsApp सम्पर्क स्वतः खुल्नेछ।
               </p>
 
               {incomingRequestStatus === 'pending' && onOpenIncomingRequests ? (
@@ -562,7 +541,7 @@ export function DetailModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div>
-                  <div className="text-xs text-slate-500">मोबाइल / WhatsApp नं.</div>
+                  <div className="text-xs text-slate-500">WhatsApp नम्बर</div>
                   <div className="font-semibold text-slate-700 mt-0.5 tabular-nums">
                     {maskedPhone}{' '}
                     <span className="text-xs font-normal text-slate-500">(गोपनीय)</span>

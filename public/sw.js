@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shikshak-saruwa-v21';
+const CACHE_NAME = 'shikshak-saruwa-v22';
 const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v5';
 const MAX_DYNAMIC_ENTRIES = 50;
 const NAVIGATE_TIMEOUT_MS = 1800;

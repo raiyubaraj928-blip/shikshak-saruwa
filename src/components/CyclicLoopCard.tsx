@@ -9,7 +9,6 @@ import {
   Repeat,
   RotateCw,
   Send,
-  Video,
 } from 'lucide-react';
 import { formatWardLabel, isPrimaryLevel, toNepaliDigits } from '../data/nepalAdminData';
 import type { TransferListing } from '../types';
@@ -28,8 +27,6 @@ interface CyclicLoopCardProps {
   unlockedMemberIds?: Set<string>;
   contactRequestStatusById?: (id: string) => 'pending' | 'accepted' | 'declined' | null;
   incomingRequestStatusByUid?: (uid?: string) => 'pending' | 'accepted' | 'declined' | null;
-  onStartChat?: (listing: TransferListing) => void;
-  onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
   onSendRequest?: (listing: TransferListing) => void;
   onOpenIncomingRequests?: () => void;
   onViewDetails: (listing: TransferListing) => void;
@@ -53,8 +50,6 @@ export function CyclicLoopCard({
   unlockedMemberIds,
   contactRequestStatusById,
   incomingRequestStatusByUid,
-  onStartChat,
-  onStartCall,
   onSendRequest,
   onOpenIncomingRequests,
   onViewDetails,
@@ -278,36 +273,6 @@ export function CyclicLoopCard({
                         {member.phone}
                       </a>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {member.ownerId && onStartChat && (
-                          <button
-                            type="button"
-                            onClick={() => onStartChat(member)}
-                            className="inline-flex items-center gap-1 bg-[#1e3a8a] hover:bg-[#172554] text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                          >
-                            <MessageCircle className="w-3 h-3" />
-                            च्याट
-                          </button>
-                        )}
-                        {member.ownerId && onStartCall && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onStartCall(member, 'audio')}
-                              className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              <Phone className="w-3 h-3" />
-                              अडियो
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onStartCall(member, 'video')}
-                              className="inline-flex items-center gap-1 bg-sky-700 hover:bg-sky-600 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              <Video className="w-3 h-3" />
-                              भिडियो
-                            </button>
-                          </>
-                        )}
                         <a
                           href={buildWhatsAppUrl(member.phone, waMessage)}
                           target="_blank"
@@ -315,7 +280,7 @@ export function CyclicLoopCard({
                           className="inline-flex items-center gap-1 bg-[#15803d] hover:bg-[#166534] text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap"
                         >
                           <MessageCircle className="w-3 h-3" />
-                          WhatsApp
+                          WhatsApp च्याट / कल
                         </a>
                         <button
                           type="button"

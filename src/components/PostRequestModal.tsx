@@ -10,6 +10,7 @@ import {
   toNepaliDigits,
 } from '../data/nepalAdminData';
 import { MATCH_CONSENT_LABEL } from '../constants/portalNotice';
+import { isValidNepalWhatsAppNumber, normalizeNepalPhone } from '../utils/privacy';
 import type { LocationEntry, TransferListing, TransferType } from '../types';
 import { CascadingLocationSelect } from './CascadingLocationSelect';
 
@@ -196,6 +197,14 @@ export function PostRequestModal({
     e.preventDefault();
     setFormError('');
 
+    const normalizedPhone = normalizeNepalPhone(phone);
+    if (!isValidNepalWhatsAppNumber(normalizedPhone)) {
+      setFormError(
+        'कृपया मान्य १० अंकको WhatsApp नम्बर (जस्तै: 9841000000) अनिवार्य रूपमा राख्नुहोस्।'
+      );
+      return;
+    }
+
     if (!currentProvince || !currentDistrict || !currentPalika) {
       setFormError('कृपया हाल कार्यरत प्रदेश, जिल्ला र पालिका सबै छान्नुहोस्।');
       return;
@@ -251,7 +260,7 @@ export function PostRequestModal({
     const newListing: TransferListing = {
       id: initialListing ? initialListing.id : `post-${Date.now()}`,
       name: name.trim(),
-      phone: phone.trim(),
+      phone: normalizedPhone,
       email: email.trim() || undefined,
       level,
       subject: isPrimaryLevel(level) ? GENERAL_SUBJECT : subject,
@@ -345,11 +354,12 @@ export function PostRequestModal({
                   htmlFor="post-phone"
                   className="block text-xs font-semibold text-slate-600 mb-1"
                 >
-                  सम्पर्क मोबाइल / WhatsApp नं. <span className="text-[#c8102e]">*</span>
+                  WhatsApp नम्बर (अनिवार्य) <span className="text-[#c8102e]">*</span>
                 </label>
                 <input
                   id="post-phone"
                   type="tel"
+                  inputMode="numeric"
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -357,7 +367,7 @@ export function PostRequestModal({
                   className={inputClass}
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  सार्वजनिक रूपमा देखिँदैन — म्याच भएपछि मात्र सम्पर्क अनुरोध / WhatsApp / Viber खुल्छ।
+                  सार्वजनिक रूपमा देखिँदैन — म्याच भएपछि च्याट र अडियो/भिडियो कल यही WhatsApp नम्बरबाट मात्र हुनेछ।
                 </p>
               </div>
             </div>

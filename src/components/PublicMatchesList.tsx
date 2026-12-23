@@ -76,7 +76,7 @@ export function PublicMatchesList({ refreshSignal = 0 }: PublicMatchesListProps)
             <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
             <span>
               सुरक्षा र गोपनीयताका लागि यहाँ <strong>५०%, ८०% र १००% म्याच भएका जोडीको नाम मात्र</strong> सार्वजनिक रूपमा देखाइन्छ —
-              फोन, इमेल, विद्यालय, च्याट, अडियो वा भिडियो कल सम्बन्धित म्याच भएका शिक्षकहरूबीच मात्र निजी रूपमा खुल्छ।
+              WhatsApp नम्बर, इमेल र विद्यालय सम्बन्धित म्याच भएका शिक्षकहरूबीच मात्र निजी रूपमा खुल्छ।
             </span>
           </p>
         </div>

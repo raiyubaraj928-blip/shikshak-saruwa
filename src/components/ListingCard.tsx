@@ -13,7 +13,6 @@ import {
   Phone,
   Send,
   Trash2,
-  Video,
 } from 'lucide-react';
 import { formatWardLabel, toNepaliDigits } from '../data/nepalAdminData';
 import type { MatchScore, TransferListing } from '../types';
@@ -37,8 +36,6 @@ interface ListingCardProps {
   onToggleHidden?: (id: string) => void;
   onEdit?: (listing: TransferListing) => void;
   onOpenDocuments?: (listing: TransferListing) => void;
-  onStartChat?: (listing: TransferListing) => void;
-  onStartCall?: (listing: TransferListing, callType: 'audio' | 'video') => void;
   onSendRequest?: (listing: TransferListing) => void;
   onOpenIncomingRequests?: () => void;
   onOpenTracker?: (listing: TransferListing) => void;
@@ -63,8 +60,6 @@ export function ListingCard({
   onToggleHidden,
   onEdit,
   onOpenDocuments,
-  onStartChat,
-  onStartCall,
   onSendRequest,
   onOpenIncomingRequests,
   onOpenTracker,
@@ -262,12 +257,12 @@ export function ListingCard({
               }`}
             >
               {effectiveScore === 100
-                ? 'सम्पर्क नम्बर (१००% म्याच अनलक)'
+                ? 'WhatsApp सम्पर्क (१००% म्याच अनलक)'
                 : effectiveScore === 80
-                ? 'सम्पर्क नम्बर (८०% म्याच अनलक)'
+                ? 'WhatsApp सम्पर्क (८०% म्याच अनलक)'
                 : effectiveScore === 50
-                ? 'सम्पर्क नम्बर (५०% म्याच अनलक)'
-                : 'सम्पर्क नम्बर (म्याच अनलक)'}
+                ? 'WhatsApp सम्पर्क (५०% म्याच अनलक)'
+                : 'WhatsApp सम्पर्क (म्याच अनलक)'}
             </span>
             <a
               href={`tel:${listing.phone.replace(/[^\d+]/g, '')}`}
@@ -278,49 +273,26 @@ export function ListingCard({
             </a>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {listing.ownerId && onStartChat && (
-              <button
-                type="button"
-                onClick={() => onStartChat(listing)}
-                className="inline-flex items-center gap-1.5 bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                च्याट
-              </button>
-            )}
-            {listing.ownerId && onStartCall && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onStartCall(listing, 'audio')}
-                  className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                  अडियो कल
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStartCall(listing, 'video')}
-                  className="inline-flex items-center gap-1.5 bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Video className="w-3.5 h-3.5" />
-                  भिडियो कल
-                </button>
-              </>
-            )}
             <a
               href={buildWhatsAppUrl(
                 listing.phone,
                 `नमस्कार ${listing.name} ज्यू, शिक्षक पारस्परिक सरुवा सहजीकरणमा हामीबीच ${toNepaliDigits(
                   effectiveScore || 100
-                )}% पारस्परिक म्याच भेटिएको छ। सरुवा प्रक्रियाका लागि कुराकानी गर्न चाहन्छु।`
+                )}% पारस्परिक म्याच भेटिएको छ। सरुवा प्रक्रियाका लागि WhatsApp मा कुराकानी गर्न चाहन्छु।`
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 bg-[#15803d] hover:bg-[#166534] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 bg-[#15803d] hover:bg-[#166534] text-white text-xs font-semibold px-3.5 py-1.5 rounded-md transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-3.5 h-3.5" />
-              WhatsApp
+              WhatsApp च्याट / कल
+            </a>
+            <a
+              href={`tel:${listing.phone.replace(/[^\d+]/g, '')}`}
+              className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 text-[#172554] border border-slate-300 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
+            >
+              <Phone className="w-3.5 h-3.5 text-emerald-700" />
+              फोन कल
             </a>
             {onOpenDocuments && (
               <button
@@ -363,7 +335,7 @@ export function ListingCard({
           <div className="flex items-start gap-1.5 text-xs text-amber-950 leading-relaxed">
             <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
             <span>
-              <strong>५०% जिल्ला स्तरको म्याच:</strong> च्याट र अडियो/भिडियो कल खोल्न{' '}
+              <strong>५०% जिल्ला स्तरको म्याच:</strong> WhatsApp नम्बर र सम्पर्क खोल्न{' '}
               <strong>कुराकानी अनुरोध (Request)</strong> पठाउनुहोस्।
             </span>
           </div>
