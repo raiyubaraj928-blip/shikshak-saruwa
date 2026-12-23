@@ -86,7 +86,7 @@ export function Header({
               onClick={onJumpToNotices}
               className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              ताजा सूचना
+              सरुवा सूचना
             </button>
           )}
           <button

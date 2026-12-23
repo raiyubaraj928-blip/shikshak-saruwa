@@ -29,7 +29,6 @@ import { ListingCard } from './components/ListingCard';
 import { MatchedToggleSwitch } from './components/MatchedToggleSwitch';
 import { NoticeBoard } from './components/NoticeBoard';
 import { NoticeDetailModal } from './components/NoticeDetailModal';
-import { NoticeTicker } from './components/NoticeTicker';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PostRequestModal } from './components/PostRequestModal';
 import { PublicMatchesList } from './components/PublicMatchesList';
@@ -991,9 +990,6 @@ export default function App() {
               </a>
             </div>
           )}
-
-        {/* Live Scrolling Saruwa Notice Ticker */}
-        <NoticeTicker notices={notices} onSelectNotice={handleOpenNotice} />
 
         {/* Live Instant Notice Pop-up Banner */}
         {liveNoticeBanner && (
