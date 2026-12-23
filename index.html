@@ -127,9 +127,32 @@
         rel="stylesheet"
       />
     </noscript>
+    <style>
+      @keyframes app-splash-spin{to{transform:rotate(360deg)}}
+      .app-splash{min-height:100vh;background:#f8fafc;display:flex;flex-direction:column;font-family:"Noto Sans Devanagari",system-ui,-apple-system,sans-serif}
+      .app-splash-top{height:3px;background:linear-gradient(90deg,#c8102e 0%,#172554 50%,#c8102e 100%)}
+      .app-splash-hdr{background:#172554;color:#fff;padding:14px 16px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+      .app-splash-title{font-size:16px;font-weight:700;letter-spacing:.01em;margin:0}
+      .app-splash-sub{font-size:11px;opacity:.85;margin:2px 0 0}
+      .app-splash-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 16px;color:#334155}
+      .app-splash-spinner{width:30px;height:30px;border:3px solid #cbd5e1;border-top-color:#172554;border-radius:50%;animation:app-splash-spin .75s linear infinite}
+      .app-splash-text{font-size:13px;font-weight:600;margin:0;color:#475569}
+    </style>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
-    <div id="root"></div>
+    <div id="root">
+      <div class="app-splash" aria-busy="true" aria-label="लोड हुँदैछ">
+        <div class="app-splash-top"></div>
+        <header class="app-splash-hdr">
+          <p class="app-splash-title">पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल</p>
+          <p class="app-splash-sub">Mutual Teacher Transfer Facilitation Portal</p>
+        </header>
+        <div class="app-splash-body">
+          <div class="app-splash-spinner"></div>
+          <p class="app-splash-text">पोर्टल खुल्दैछ...</p>
+        </div>
+      </div>
+    </div>
     <noscript>
       <main>
         <h1>पारस्परिक शिक्षक सरुवा सहजीकरण पोर्टल (Mutual Teacher Transfer Facilitation Portal)</h1>

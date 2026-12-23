@@ -19,24 +19,28 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from './components/AuthProvider';
-import { ConfirmModal } from './components/ConfirmModal';
-import { ConsentSignInModal } from './components/ConsentSignInModal';
 import { CyclicLoopCard } from './components/CyclicLoopCard';
-import { DetailModal } from './components/DetailModal';
 import { Header } from './components/Header';
 import { ListingCard } from './components/ListingCard';
 import { MatchedToggleSwitch } from './components/MatchedToggleSwitch';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PostRequestModal } from './components/PostRequestModal';
 import { PublicMatchesList } from './components/PublicMatchesList';
 import type { ReportBlockTarget } from './components/ReportBlockModal';
-import { SupportRequestModal } from './components/SupportRequestModal';
 
 const AdminDashboard = lazy(() =>
   import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
+const ConfirmModal = lazy(() =>
+  import('./components/ConfirmModal').then((m) => ({ default: m.ConfirmModal }))
+);
+const ConsentSignInModal = lazy(() =>
+  import('./components/ConsentSignInModal').then((m) => ({ default: m.ConsentSignInModal }))
+);
 const DemandSummaryModal = lazy(() =>
   import('./components/DemandSummaryModal').then((m) => ({ default: m.DemandSummaryModal }))
+);
+const DetailModal = lazy(() =>
+  import('./components/DetailModal').then((m) => ({ default: m.DetailModal }))
 );
 const DocumentsModal = lazy(() =>
   import('./components/DocumentsModal').then((m) => ({ default: m.DocumentsModal }))
@@ -44,11 +48,17 @@ const DocumentsModal = lazy(() =>
 const GuideModal = lazy(() =>
   import('./components/GuideModal').then((m) => ({ default: m.GuideModal }))
 );
+const PostRequestModal = lazy(() =>
+  import('./components/PostRequestModal').then((m) => ({ default: m.PostRequestModal }))
+);
 const QRShareModal = lazy(() =>
   import('./components/QRShareModal').then((m) => ({ default: m.QRShareModal }))
 );
 const ReportBlockModal = lazy(() =>
   import('./components/ReportBlockModal').then((m) => ({ default: m.ReportBlockModal }))
+);
+const SupportRequestModal = lazy(() =>
+  import('./components/SupportRequestModal').then((m) => ({ default: m.SupportRequestModal }))
 );
 const TransferTrackerModal = lazy(() =>
   import('./components/TransferTrackerModal').then((m) => ({ default: m.TransferTrackerModal }))
@@ -1667,91 +1677,96 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modals */}
-      <ConsentSignInModal
-        isOpen={consentModalOpen}
-        signingIn={signingIn}
-        onClose={() => setConsentModalOpen(false)}
-        onConfirmSignIn={() => void runGoogleSignIn(true)}
-      />
-
-      <PostRequestModal
-        isOpen={postModalOpen}
-        initialListing={editingListing}
-        consentAccepted={consentAccepted}
-        onConsentAccepted={() => void recordConsent()}
-        onClose={() => {
-          setPostModalOpen(false);
-          setEditingListing(null);
-        }}
-        onSubmit={handleSaveListing}
-      />
-
-      <DetailModal
-        listing={selectedListing}
-        mutualPartners={selectedMutualPartners}
-        isContactUnlocked={isSelectedContactUnlocked}
-        matchScore={selectedMatchEval.score}
-        matchReason={selectedMatchEval.reason}
-        contactRequest={selectedListing ? contactRequests[selectedListing.id] ?? null : null}
-        incomingRequestStatus={
-          selectedListing?.ownerId
-            ? incomingStatusBySenderId.get(selectedListing.ownerId) ?? null
-            : null
-        }
-        onOpenIncomingRequests={() => {
-          setSelectedListingId(null);
-          setActiveTab('requests');
-        }}
-        onSendContactRequest={(listingId, note) => {
-          const senderId =
-            matchedMineByPartnerId.get(listingId)?.id ?? myActiveListings[0]?.id;
-          void sendContactRequest(listingId, note, senderId);
-          pushToast('सम्पर्क अनुरोध सफलतापूर्वक पठाइयो!', 'success');
-        }}
-        onCancelContactRequest={(listingId) => {
-          void cancelContactRequest(listingId);
-          pushToast('सम्पर्क अनुरोध रद्द गरियो।');
-        }}
-        onToggleHidden={handleToggleHidden}
-        onJumpToMatcher={() => {
-          setSelectedListingId(null);
-          window.setTimeout(() => scrollTo('matcher-section'), 50);
-        }}
-        onOpenDocuments={(listing, partner) => {
-          setSelectedListingId(null);
-          if (listing.isMine) {
-            setDocModalState({
-              isOpen: true,
-              source: listing,
-              partner:
-                partner ??
-                myMutualMatches.find(
-                  (m) => evaluateMutualMatchScore(listing, m).score >= 50
-                ) ??
-                null,
-            });
-          } else {
-            const matchedMine = matchedMineByPartnerId.get(listing.id) ?? myActiveListings[0] ?? null;
-            setDocModalState({
-              isOpen: true,
-              source: matchedMine,
-              partner: listing,
-            });
-          }
-        }}
-        onOpenTracker={isSelectedContactUnlocked ? handleOpenTrackerForListing : undefined}
-        onReportBlock={
-          selectedListing && !selectedListing.isMine && selectedListing.ownerId
-            ? handleReportBlockListing
-            : undefined
-        }
-        onClose={() => setSelectedListingId(null)}
-        onCopied={() => pushToast('सन्देश क्लिपबोर्डमा कपी भयो!', 'success')}
-      />
-
-      {/* Scoped PDF generator: lazy-loaded only when opened */}
+      {/* Modals: lazy-loaded only when opened for faster initial load */}
       <Suspense fallback={null}>
+        {consentModalOpen && (
+          <ConsentSignInModal
+            isOpen={consentModalOpen}
+            signingIn={signingIn}
+            onClose={() => setConsentModalOpen(false)}
+            onConfirmSignIn={() => void runGoogleSignIn(true)}
+          />
+        )}
+
+        {postModalOpen && (
+          <PostRequestModal
+            isOpen={postModalOpen}
+            initialListing={editingListing}
+            consentAccepted={consentAccepted}
+            onConsentAccepted={() => void recordConsent()}
+            onClose={() => {
+              setPostModalOpen(false);
+              setEditingListing(null);
+            }}
+            onSubmit={handleSaveListing}
+          />
+        )}
+
+        {selectedListing && (
+          <DetailModal
+            listing={selectedListing}
+            mutualPartners={selectedMutualPartners}
+            isContactUnlocked={isSelectedContactUnlocked}
+            matchScore={selectedMatchEval.score}
+            matchReason={selectedMatchEval.reason}
+            contactRequest={contactRequests[selectedListing.id] ?? null}
+            incomingRequestStatus={
+              selectedListing.ownerId
+                ? incomingStatusBySenderId.get(selectedListing.ownerId) ?? null
+                : null
+            }
+            onOpenIncomingRequests={() => {
+              setSelectedListingId(null);
+              setActiveTab('requests');
+            }}
+            onSendContactRequest={(listingId, note) => {
+              const senderId =
+                matchedMineByPartnerId.get(listingId)?.id ?? myActiveListings[0]?.id;
+              void sendContactRequest(listingId, note, senderId);
+              pushToast('सम्पर्क अनुरोध सफलतापूर्वक पठाइयो!', 'success');
+            }}
+            onCancelContactRequest={(listingId) => {
+              void cancelContactRequest(listingId);
+              pushToast('सम्पर्क अनुरोध रद्द गरियो।');
+            }}
+            onToggleHidden={handleToggleHidden}
+            onJumpToMatcher={() => {
+              setSelectedListingId(null);
+              window.setTimeout(() => scrollTo('matcher-section'), 50);
+            }}
+            onOpenDocuments={(listing, partner) => {
+              setSelectedListingId(null);
+              if (listing.isMine) {
+                setDocModalState({
+                  isOpen: true,
+                  source: listing,
+                  partner:
+                    partner ??
+                    myMutualMatches.find(
+                      (m) => evaluateMutualMatchScore(listing, m).score >= 50
+                    ) ??
+                    null,
+                });
+              } else {
+                const matchedMine = matchedMineByPartnerId.get(listing.id) ?? myActiveListings[0] ?? null;
+                setDocModalState({
+                  isOpen: true,
+                  source: matchedMine,
+                  partner: listing,
+                });
+              }
+            }}
+            onOpenTracker={isSelectedContactUnlocked ? handleOpenTrackerForListing : undefined}
+            onReportBlock={
+              !selectedListing.isMine && selectedListing.ownerId
+                ? handleReportBlockListing
+                : undefined
+            }
+            onClose={() => setSelectedListingId(null)}
+            onCopied={() => pushToast('सन्देश क्लिपबोर्डमा कपी भयो!', 'success')}
+          />
+        )}
+
         {docModalState.isOpen && (
           <DocumentsModal
             isOpen={docModalState.isOpen}
@@ -1824,25 +1839,28 @@ export default function App() {
           />
         )}
 
+        {pendingDelete && (
+          <ConfirmModal
+            isOpen={Boolean(pendingDelete)}
+            title="आवेदन हटाउने पुष्टि"
+            description="के तपाईं निश्चित रूपमा आफ्नो सरुवा आवेदन हटाउन चाहनुहुन्छ? हटाएपछि तपाईंको विवरण र पारस्परिक म्याच सूचीबाट हट्नेछ।"
+            confirmLabel="हो, हटाउनुहोस् (Yes, Delete)"
+            cancelLabel="रद्द गर्नुहोस् (Cancel)"
+            onConfirm={() => void handleConfirmDelete()}
+            onCancel={() => setPendingDelete(null)}
+          />
+        )}
+
+        {supportModalOpen && (
+          <SupportRequestModal
+            isOpen={supportModalOpen}
+            defaultName={myListings[0]?.name ?? user?.displayName ?? ''}
+            onClose={() => setSupportModalOpen(false)}
+            onSubmitted={(msg) => pushToast(msg, 'success')}
+            onRequireLogin={() => void handleSignIn()}
+          />
+        )}
       </Suspense>
-
-      <ConfirmModal
-        isOpen={Boolean(pendingDelete)}
-        title="आवेदन हटाउने पुष्टि"
-        description="के तपाईं निश्चित रूपमा आफ्नो सरुवा आवेदन हटाउन चाहनुहुन्छ? हटाएपछि तपाईंको विवरण र पारस्परिक म्याच सूचीबाट हट्नेछ।"
-        confirmLabel="हो, हटाउनुहोस् (Yes, Delete)"
-        cancelLabel="रद्द गर्नुहोस् (Cancel)"
-        onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => setPendingDelete(null)}
-      />
-
-      <SupportRequestModal
-        isOpen={supportModalOpen}
-        defaultName={myListings[0]?.name ?? user?.displayName ?? ''}
-        onClose={() => setSupportModalOpen(false)}
-        onSubmitted={(msg) => pushToast(msg, 'success')}
-        onRequireLogin={() => void handleSignIn()}
-      />
 
       <OfflineIndicator />
 
