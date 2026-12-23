@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shikshak-saruwa-v29';
+const CACHE_NAME = 'shikshak-saruwa-v30';
 const FONT_CACHE_NAME = 'shikshak-saruwa-fonts-v5';
 const MAX_DYNAMIC_ENTRIES = 50;
 const NAVIGATE_TIMEOUT_MS = 1800;
@@ -121,16 +121,15 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin requests below
   if (url.origin !== self.location.origin) return;
 
-  // Adaptive Navigation Handling:
-  // - Save-Data mode with cached shell: serve 0ms instant shell & silently refresh in background
-  // - Normal mode: fast 1.8s race against network so fluctuating tower handoffs never freeze the screen
+  // Instant App Shell (0ms open on 2G/3G/4G & offline):
+  // Always serve cached shell immediately when available, and silently refresh in background
   if (req.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
         const cachedShell = (await cache.match('/')) || (await caches.match(req));
 
-        if (cachedShell && saveData) {
+        if (cachedShell) {
           refreshShellInBackground(req, cache);
           return cachedShell;
         }

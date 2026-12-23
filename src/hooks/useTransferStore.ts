@@ -43,7 +43,26 @@ import {
 import { getAdaptiveCacheTtlMs } from '../utils/network';
 
 const DISMISSED_NOTIF_KEY = 'nepal_teacher_dismissed_notifs_v2';
-const TRANSFER_CACHE_TTL_MS = 30 * 60 * 1000;
+const TRANSFER_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+const RARE_DATA_TTL_MS = 24 * 60 * 60 * 1000;
+const PROFILE_EXISTS_PREFIX = 'shikshak_profile_exists_v1_';
+
+function readProfileExists(uid: string): boolean {
+  try {
+    return window.localStorage.getItem(`${PROFILE_EXISTS_PREFIX}${uid}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markProfileExists(uid: string, exists: boolean): void {
+  try {
+    if (exists) window.localStorage.setItem(`${PROFILE_EXISTS_PREFIX}${uid}`, '1');
+    else window.localStorage.removeItem(`${PROFILE_EXISTS_PREFIX}${uid}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 interface CachedTransferData {
   listings: TransferListing[];
@@ -52,6 +71,7 @@ interface CachedTransferData {
   incomingRequests: IncomingContactRequestRecord[];
   blockedUsers: BlockedUserRecord[];
   consentAccepted?: boolean;
+  rareSyncedAt?: number;
 }
 
 const CONSENT_STORAGE_PREFIX = 'shikshak_consent_v1_';
@@ -215,7 +235,12 @@ export function useTransferStore() {
       setLoading(true);
     }
     try {
-      // Deduplicate in-flight loads + slim query limits to protect Firestore free daily quota
+      const rareFresh =
+        !force &&
+        Boolean(cached?.rareSyncedAt) &&
+        Date.now() - (cached?.rareSyncedAt ?? 0) < getAdaptiveCacheTtlMs(RARE_DATA_TTL_MS);
+
+      // Deduplicate in-flight loads + skip rarely-changing queries when 24h cache is fresh
       const [
         mineRes,
         activeRes,
@@ -230,7 +255,7 @@ export function useTransferStore() {
             query(
               collection(db, 'transfer_listings'),
               where('ownerId', '==', user.uid),
-              limit(10)
+              limit(5)
             )
           ),
           getDocs(
@@ -240,35 +265,41 @@ export function useTransferStore() {
               limit(60)
             )
           ),
-          getDocs(
-            query(
-              collection(db, 'transfer_contacts'),
-              where('ownerId', '==', user.uid),
-              limit(10)
-            )
-          ),
-          getDoc(doc(db, 'users', user.uid)),
+          rareFresh
+            ? Promise.resolve(null)
+            : getDocs(
+                query(
+                  collection(db, 'transfer_contacts'),
+                  where('ownerId', '==', user.uid),
+                  limit(5)
+                )
+              ),
+          rareFresh
+            ? Promise.resolve(null)
+            : getDoc(doc(db, 'users', user.uid)),
           getDocs(
             query(
               collection(db, 'contact_requests'),
               where('senderId', '==', user.uid),
-              limit(20)
+              limit(15)
             )
           ),
           getDocs(
             query(
               collection(db, 'contact_requests'),
               where('recipientId', '==', user.uid),
-              limit(20)
+              limit(15)
             )
           ),
-          getDocs(
-            query(
-              collection(db, 'blocked_users'),
-              where('ownerId', '==', user.uid),
-              limit(25)
-            )
-          ),
+          rareFresh
+            ? Promise.resolve(null)
+            : getDocs(
+                query(
+                  collection(db, 'blocked_users'),
+                  where('ownerId', '==', user.uid),
+                  limit(20)
+                )
+              ),
         ])
       );
 
@@ -317,7 +348,15 @@ export function useTransferStore() {
       let nextBlocked = cached?.blockedUsers ?? [];
 
       const contactsByListingId = new Map<string, { phone: string; email?: string }>();
-      if (contactsRes.status === 'fulfilled') {
+      // Seed from cache so skipped 24h contacts query never drops own phone/email
+      if (cached?.listings) {
+        cached.listings.forEach((l) => {
+          if (l.isMine && l.phone) {
+            contactsByListingId.set(l.id, { phone: l.phone, email: l.email });
+          }
+        });
+      }
+      if (contactsRes.status === 'fulfilled' && contactsRes.value) {
         contactsRes.value.docs.forEach((d) => {
           const data = d.data();
           contactsByListingId.set(d.id, {
@@ -349,8 +388,9 @@ export function useTransferStore() {
         setListings(nextListings);
       }
 
-      if (profileRes.status === 'fulfilled') {
+      if (profileRes.status === 'fulfilled' && profileRes.value) {
         if (profileRes.value.exists()) {
+          markProfileExists(user.uid, true);
           const pData = profileRes.value.data();
           nextSavedIds = Array.isArray(pData.savedIds) ? pData.savedIds.slice(0, 100) : [];
           if (pData.consentAccepted === true) {
@@ -358,6 +398,7 @@ export function useTransferStore() {
             writeLocalConsent(user.uid);
           }
         } else {
+          markProfileExists(user.uid, false);
           nextSavedIds = [];
         }
         setSavedIds(nextSavedIds);
@@ -416,7 +457,7 @@ export function useTransferStore() {
         setIncomingRequests(loadedIncoming);
       }
 
-      if (blockedRes.status === 'fulfilled') {
+      if (blockedRes.status === 'fulfilled' && blockedRes.value) {
         const loadedBlocked: BlockedUserRecord[] = blockedRes.value.docs.map((d) => {
           const data = d.data();
           return {
@@ -429,6 +470,14 @@ export function useTransferStore() {
         setBlockedUsers(loadedBlocked);
       }
 
+      const nextRareSyncedAt =
+        !rareFresh &&
+        contactsRes.status === 'fulfilled' &&
+        profileRes.status === 'fulfilled' &&
+        blockedRes.status === 'fulfilled'
+          ? Date.now()
+          : cached?.rareSyncedAt;
+
       if (!hitQuota) {
         writeTransferCache(user.uid, {
           listings: nextListings,
@@ -437,6 +486,7 @@ export function useTransferStore() {
           incomingRequests: nextIncoming,
           blockedUsers: nextBlocked,
           consentAccepted: nextConsentAccepted,
+          rareSyncedAt: nextRareSyncedAt,
         });
       }
     } finally {
@@ -477,9 +527,25 @@ export function useTransferStore() {
       const userRef = doc(db, 'users', user.uid);
       const path = `users/${user.uid}`;
       const localConsent = readLocalConsent(user.uid);
+      const knownExists = readProfileExists(user.uid);
       try {
+        if (knownExists) {
+          const payload: Record<string, unknown> = {
+            displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
+            savedIds: nextSaved.slice(0, 100),
+            checkedDocs: [],
+            updatedAt: serverTimestamp(),
+          };
+          if (localConsent) {
+            payload.consentAccepted = true;
+            payload.consentAcceptedAt = new Date().toISOString().slice(0, 40);
+          }
+          await updateDoc(userRef, payload);
+          return;
+        }
         const existing = await getDoc(userRef);
         if (existing.exists()) {
+          markProfileExists(user.uid, true);
           const existingData = existing.data() as Record<string, unknown>;
           const payload: Record<string, unknown> = {
             displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
@@ -505,6 +571,7 @@ export function useTransferStore() {
             payload.consentAcceptedAt = new Date().toISOString().slice(0, 40);
           }
           await setDoc(userRef, payload);
+          markProfileExists(user.uid, true);
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, path);
@@ -515,19 +582,31 @@ export function useTransferStore() {
 
   const recordConsent = useCallback(async () => {
     if (!user) return;
+    const alreadyLocal = readLocalConsent(user.uid);
     writeLocalConsent(user.uid);
     setConsentAccepted(true);
     const cached = readTransferCache(user.uid);
     if (cached?.data) {
       writeTransferCache(user.uid, { ...cached.data, consentAccepted: true });
     }
+    if (alreadyLocal && readProfileExists(user.uid)) return;
 
     const userRef = doc(db, 'users', user.uid);
     const path = `users/${user.uid}`;
     const acceptedAt = new Date().toISOString().slice(0, 40);
     try {
+      if (readProfileExists(user.uid)) {
+        await updateDoc(userRef, {
+          displayName: (user.displayName ?? 'शिक्षक').slice(0, 120),
+          consentAccepted: true,
+          consentAcceptedAt: acceptedAt,
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
       const existing = await getDoc(userRef);
       if (existing.exists()) {
+        markProfileExists(user.uid, true);
         const existingData = existing.data() as Record<string, unknown>;
         if (existingData.consentAccepted === true) return;
         await updateDoc(userRef, {
@@ -546,6 +625,7 @@ export function useTransferStore() {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        markProfileExists(user.uid, true);
       }
     } catch (error) {
       if (isQuotaExceededError(error)) {
