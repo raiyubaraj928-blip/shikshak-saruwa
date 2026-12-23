@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
-  BellRing,
   CheckCircle2,
   EyeOff,
   FileText,
@@ -27,13 +26,10 @@ import { DetailModal } from './components/DetailModal';
 import { Header } from './components/Header';
 import { ListingCard } from './components/ListingCard';
 import { MatchedToggleSwitch } from './components/MatchedToggleSwitch';
-import { NoticeBoard } from './components/NoticeBoard';
-import { NoticeDetailModal } from './components/NoticeDetailModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PostRequestModal } from './components/PostRequestModal';
 import { PublicMatchesList } from './components/PublicMatchesList';
 import type { ReportBlockTarget } from './components/ReportBlockModal';
-import { ShareNoticeModal, type ShareNoticePayload } from './components/ShareNoticeModal';
 import { SupportRequestModal } from './components/SupportRequestModal';
 
 const AdminDashboard = lazy(() =>
@@ -62,7 +58,6 @@ import {
   isPrimaryLevel,
   toNepaliDigits,
 } from './data/nepalAdminData';
-import { useNoticesStore } from './hooks/useNoticesStore';
 import { useTransferStore } from './hooks/useTransferStore';
 import type {
   ApplicantFourWayLoop,
@@ -71,7 +66,6 @@ import type {
   MatchEvaluation,
   MatchNotification,
   ReportReason,
-  SaruwaNotice,
   ToastMessage,
   TransferListing,
 } from './types';
@@ -123,7 +117,6 @@ export default function App() {
   const [pendingConsentSave, setPendingConsentSave] = useState(false);
   const [editingListing, setEditingListing] = useState<TransferListing | null>(null);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -138,8 +131,6 @@ export default function App() {
     [blockedUsers]
   );
   const [publicMatchesRefresh, setPublicMatchesRefresh] = useState(0);
-  const [selectedNotice, setSelectedNotice] = useState<SaruwaNotice | null>(null);
-  const [liveNoticeBanner, setLiveNoticeBanner] = useState<SaruwaNotice | null>(null);
   const [docModalState, setDocModalState] = useState<{
     isOpen: boolean;
     source: TransferListing | null;
@@ -165,17 +156,6 @@ export default function App() {
       }, 4200);
     },
     []
-  );
-
-  const handleNewLiveNotice = useCallback(
-    (notice: SaruwaNotice) => {
-      setLiveNoticeBanner(notice);
-      const alertText = notice.location
-        ? `${notice.location} को नयाँ सरुवा सूचना सेयर गरिएको छ!`
-        : 'नयाँ सरुवा सूचना प्रकाशित भएको छ! (New Saruwa Notice Published)';
-      pushToast(alertText, 'success');
-    },
-    [pushToast]
   );
 
   const runGoogleSignIn = useCallback(
@@ -218,61 +198,6 @@ export default function App() {
     }
     await runGoogleSignIn(false);
   }, [runGoogleSignIn]);
-
-  const {
-    notices,
-    loading: noticesLoading,
-    loadError: noticesLoadError,
-    quotaExceeded: noticesQuotaExceeded,
-    unreadNoticeIds,
-    reportedIds,
-    refreshNotices,
-    shareNotice,
-    reportNotice,
-    removeNoticeLocally,
-    markNoticeRead,
-    markAllNoticesRead,
-  } = useNoticesStore({ onNewLiveNotice: handleNewLiveNotice });
-
-  const handleOpenNotice = useCallback(
-    (notice: SaruwaNotice) => {
-      markNoticeRead(notice.id);
-      setSelectedNotice(notice);
-      setLiveNoticeBanner((prev) => (prev?.id === notice.id ? null : prev));
-    },
-    [markNoticeRead]
-  );
-
-  const handleShareNotice = useCallback(
-    async (payload: ShareNoticePayload) => {
-      const result = await shareNotice(payload);
-      if (result.ok && result.notice) {
-        setLiveNoticeBanner(result.notice);
-        const msg = result.notice.location
-          ? `${result.notice.location} को नयाँ सरुवा सूचना सेयर गरिएको छ!`
-          : 'तपाईंको सरुवा सूचना सफलतापूर्वक सेयर गरियो!';
-        pushToast(msg, 'success');
-      }
-      return { ok: result.ok, error: result.error };
-    },
-    [shareNotice, pushToast]
-  );
-
-  const handleReportNotice = useCallback(
-    async (noticeId: string) => {
-      if (!user) {
-        pushToast('सूचना रिपोर्ट गर्न पहिले Google लगइन गर्नुहोस्।', 'warning');
-        return;
-      }
-      const result = await reportNotice(noticeId);
-      if (result.ok) {
-        pushToast('धन्यवाद! तपाईंको रिपोर्ट दर्ता गरिएको छ।', 'warning');
-      } else {
-        pushToast(result.error || 'रिपोर्ट पठाउन सकिएन।', 'warning');
-      }
-    },
-    [user, reportNotice, pushToast]
-  );
 
   const activeListings = useMemo(
     () => listings.filter((item) => !item.isHidden),
@@ -923,9 +848,6 @@ export default function App() {
       <Header
         notifications={scopedNotifications}
         listings={visibleListingsForApplicant}
-        noticeAlerts={notices}
-        unreadNoticeIds={unreadNoticeIds}
-        onOpenNotice={handleOpenNotice}
         onOpenPartnerFromNotification={(n) => {
           markNotificationRead(n.id);
           if (allowedPartnerIds.has(n.partnerListingId)) {
@@ -936,7 +858,6 @@ export default function App() {
         }}
         onMarkAllNotificationsRead={() => {
           markAllNotificationsRead();
-          markAllNoticesRead();
           pushToast('सबै सूचना पढिएको चिन्ह लगाइयो।');
         }}
         onClearNotifications={() => {
@@ -950,12 +871,11 @@ export default function App() {
         onOpenQR={() => setQrModalOpen(true)}
         onJumpToMatcher={() => scrollTo('matcher-section')}
         onJumpToDirectory={() => scrollTo('directory-section')}
-        onJumpToNotices={() => scrollTo('notices-section')}
         onSignIn={() => void handleSignIn()}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {(noticesQuotaExceeded || transferQuotaExceeded) && (
+        {transferQuotaExceeded && (
           <div
             role="status"
             aria-live="polite"
@@ -990,46 +910,6 @@ export default function App() {
               </a>
             </div>
           )}
-
-        {/* Live Instant Notice Pop-up Banner */}
-        {liveNoticeBanner && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="bg-amber-50 border border-amber-400 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs"
-          >
-            <div className="flex items-start gap-3">
-              <BellRing className="w-5 h-5 text-[#c8102e] shrink-0 mt-0.5 animate-pulse" />
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-[#172554]">
-                  {liveNoticeBanner.location
-                    ? `${liveNoticeBanner.location} को नयाँ सरुवा सूचना सेयर गरिएको छ!`
-                    : 'नयाँ शिक्षक सरुवा सूचना प्रकाशित भयो!'}
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-800 mt-0.5 font-medium">
-                  {liveNoticeBanner.title}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleOpenNotice(liveNoticeBanner)}
-                className="bg-[#c8102e] hover:bg-[#a50d26] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-              >
-                पूरा सूचना हेर्नुहोस्
-              </button>
-              <button
-                type="button"
-                onClick={() => setLiveNoticeBanner(null)}
-                aria-label="बन्द गर्नुहोस्"
-                className="p-2 rounded-lg text-slate-700 hover:bg-amber-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Civic Hero Intro */}
         <section className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 pb-1">
@@ -1732,31 +1612,6 @@ export default function App() {
 
         {/* Public Matched Teacher Names List (Names ONLY — no PII, no chat/call for outsiders) */}
         <PublicMatchesList refreshSignal={publicMatchesRefresh} />
-
-        {/* Public / Applicant Saruwa Notices & Updates Section */}
-        <section
-          id="notices-section"
-          aria-label="सरुवा सूचना"
-          className="cv-auto bg-white/80 backdrop-blur-md border border-white/70 shadow-sm rounded-xl p-5 sm:p-6 scroll-mt-20"
-        >
-          <NoticeBoard
-            notices={notices}
-            loading={noticesLoading}
-            loadError={noticesLoadError}
-            reportedIds={reportedIds}
-            onRefresh={() => void refreshNotices()}
-            onOpenShareModal={() => {
-              if (!user) {
-                pushToast('सूचना सेयर गर्न पहिले Google लगइन गर्नुहोस्।', 'warning');
-                void handleSignIn();
-                return;
-              }
-              setShareModalOpen(true);
-            }}
-            onReportNotice={handleReportNotice}
-            onSelectNotice={handleOpenNotice}
-          />
-        </section>
       </main>
 
       <footer className="mt-10 bg-white/75 backdrop-blur-md border-t border-white/70">
@@ -1813,21 +1668,6 @@ export default function App() {
       </footer>
 
       {/* Modals */}
-      <NoticeDetailModal
-        notice={selectedNotice}
-        isReported={selectedNotice ? reportedIds.includes(selectedNotice.id) : false}
-        onReport={handleReportNotice}
-        onClose={() => setSelectedNotice(null)}
-        onShared={(msg) => pushToast(msg, 'success')}
-      />
-
-      <ShareNoticeModal
-        isOpen={shareModalOpen}
-        defaultAuthorName={myListings[0]?.name ?? ''}
-        onClose={() => setShareModalOpen(false)}
-        onSubmit={handleShareNotice}
-      />
-
       <ConsentSignInModal
         isOpen={consentModalOpen}
         signingIn={signingIn}
@@ -1935,9 +1775,9 @@ export default function App() {
         {adminModalOpen && (
           <AdminDashboard
             isOpen={adminModalOpen}
-            notices={notices}
+            notices={[]}
             onClose={() => setAdminModalOpen(false)}
-            onNoticeDeleted={removeNoticeLocally}
+            onNoticeDeleted={() => undefined}
             onToast={pushToast}
           />
         )}
