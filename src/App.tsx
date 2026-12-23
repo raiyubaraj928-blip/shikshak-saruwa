@@ -1802,7 +1802,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-[#172554] font-semibold transition-colors whitespace-nowrap cursor-pointer"
             >
               <QrCode className="w-3.5 h-3.5 text-[#1e3a8a]" />
-              Support Developer
+              Support Creator
             </button>
             <button
               type="button"

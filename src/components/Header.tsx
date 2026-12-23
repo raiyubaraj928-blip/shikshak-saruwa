@@ -120,8 +120,8 @@ export function Header({
             <button
               type="button"
               onClick={onOpenQR}
-              title="Support Developer"
-              aria-label="Support Developer"
+              title="Support Creator"
+              aria-label="Support Creator"
               className="hidden sm:grid w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white place-items-center transition-colors shrink-0 cursor-pointer"
             >
               <QrCode className="w-[18px] h-[18px]" />
