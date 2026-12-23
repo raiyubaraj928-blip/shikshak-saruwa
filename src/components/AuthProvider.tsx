@@ -34,9 +34,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const checkedKey = 'shikshak_db_checked_v1';
-      if (!isInQuotaCooldown() && window.sessionStorage.getItem(checkedKey) !== '1') {
-        window.sessionStorage.setItem(checkedKey, '1');
+      const checkedKey = 'shikshak_db_checked_ts_v2';
+      const lastChecked = Number(window.localStorage.getItem(checkedKey) || '0');
+      const dayMs = 24 * 60 * 60 * 1000;
+      if (!isInQuotaCooldown() && Date.now() - lastChecked > dayMs) {
+        window.localStorage.setItem(checkedKey, String(Date.now()));
         void testConnection();
       }
     } catch {

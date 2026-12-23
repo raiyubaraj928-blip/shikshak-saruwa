@@ -100,11 +100,12 @@ export function ShareNoticeModal({
       const img = new Image();
       img.onload = () => {
         const attempts = [
-          { maxWidth: 960, quality: 0.72 },
-          { maxWidth: 760, quality: 0.56 },
-          { maxWidth: 600, quality: 0.45 },
+          { maxWidth: 800, quality: 0.52 },
+          { maxWidth: 680, quality: 0.42 },
+          { maxWidth: 560, quality: 0.34 },
         ];
         let safe: string | null = null;
+        let smallest: string | null = null;
         for (const attempt of attempts) {
           const scale = img.width > attempt.maxWidth ? attempt.maxWidth / img.width : 1;
           const canvas = document.createElement('canvas');
@@ -115,10 +116,17 @@ export function ShareNoticeModal({
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           const compressed = canvas.toDataURL('image/jpeg', attempt.quality);
           const candidate = sanitizeNoticeImageUrl(compressed);
-          if (candidate && candidate.length <= 450_000) {
+          if (!candidate) continue;
+          if (!smallest || candidate.length < smallest.length) {
+            smallest = candidate;
+          }
+          if (candidate.length <= 140_000) {
             safe = candidate;
             break;
           }
+        }
+        if (!safe && smallest && smallest.length <= 180_000) {
+          safe = smallest;
         }
         if (!safe) {
           setError('फोटो अझै ठूलो भयो। कृपया कम साइजको फोटो छान्नुहोस्।');
@@ -128,7 +136,7 @@ export function ShareNoticeModal({
       };
       img.onerror = () => {
         const safe = sanitizeNoticeImageUrl(result);
-        if (safe && safe.length <= 450_000) {
+        if (safe && safe.length <= 180_000) {
           setImageUrl(safe);
         } else {
           setError('फोटो पढ्न सकिएन। कृपया अर्को फोटो प्रयास गर्नुहोस्।');

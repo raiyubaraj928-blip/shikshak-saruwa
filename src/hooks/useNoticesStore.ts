@@ -34,7 +34,7 @@ import { sanitizeExternalUrl, sanitizeNoticeImageUrl } from '../utils/url';
 const SEEN_NOTICE_IDS_KEY = 'nepal_teacher_seen_notice_ids_v2';
 const REPORTED_NOTICE_IDS_KEY = 'nepal_teacher_reported_notice_ids_v2';
 const NOTICES_ULTRA_KEY = 'notices';
-const NOTICES_CACHE_TTL_MS = 5 * 60 * 1000;
+const NOTICES_CACHE_TTL_MS = 60 * 60 * 1000;
 
 function readCachedNotices(): { items: SaruwaNotice[]; fresh: boolean } | null {
   const hit = readUltraCache<SaruwaNotice[]>(NOTICES_ULTRA_KEY);
@@ -149,7 +149,7 @@ export function useNoticesStore(options?: UseNoticesOptions) {
             const q = query(
               collection(db, noticesPath),
               where('isPublic', '==', true),
-              limit(30)
+              limit(12)
             );
             const snapshot = await getDocs(q);
             const mapped: SaruwaNotice[] = snapshot.docs.map((d) => {
