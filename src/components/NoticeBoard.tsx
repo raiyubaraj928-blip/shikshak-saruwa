@@ -62,10 +62,10 @@ export function NoticeBoard({
         <div className="space-y-1">
           <h2 className="text-lg sm:text-xl font-bold text-[#172554] flex flex-wrap items-center gap-2">
             <Megaphone className="w-5 h-5 text-[#c8102e] shrink-0" />
-            <span>ताजा सरुवा सूचना तथा समाचार</span>
+            <span>सरुवा सूचना</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-600">
-            सरुवा सम्बन्धी ताजा सूचना तथा शिक्षकहरूले सेयर गरेका जानकारीहरू।
+            आधिकारिकताका लागि सम्बन्धित विद्यालय वा निकायसँग बुझ्नुहोला
           </p>
         </div>
 

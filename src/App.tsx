@@ -1747,7 +1747,7 @@ export default function App() {
         {/* Public / Applicant Saruwa Notices & Updates Section */}
         <section
           id="notices-section"
-          aria-label="ताजा सरुवा सूचना तथा समाचार"
+          aria-label="सरुवा सूचना"
           className="cv-auto bg-white/80 backdrop-blur-md border border-white/70 shadow-sm rounded-xl p-5 sm:p-6 scroll-mt-20"
         >
           <NoticeBoard
