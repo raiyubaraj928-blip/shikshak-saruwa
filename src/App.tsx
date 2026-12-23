@@ -59,7 +59,6 @@ const TransferTrackerModal = lazy(() =>
   import('./components/TransferTrackerModal').then((m) => ({ default: m.TransferTrackerModal }))
 );
 import {
-  ADMIN_COUNTS,
   formatWardLabel,
   isPrimaryLevel,
   toNepaliDigits,
@@ -1045,13 +1044,7 @@ export default function App() {
             <p className="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">
               Mutual Teacher Transfer Facilitation Portal
             </p>
-            <p className="text-sm sm:text-base text-slate-600 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
-              <span>{toNepaliDigits(ADMIN_COUNTS.provinces)} प्रदेश</span>
-              <span aria-hidden="true" className="text-slate-300">·</span>
-              <span>{toNepaliDigits(ADMIN_COUNTS.districts)} जिल्ला</span>
-              <span aria-hidden="true" className="text-slate-300">·</span>
-              <span>{toNepaliDigits(ADMIN_COUNTS.palikas)} स्थानीय तह</span>
-              <span aria-hidden="true" className="text-slate-300">·</span>
+            <p className="text-sm sm:text-base text-slate-600 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 गोपनीय पारस्परिक म्याच प्रणाली
