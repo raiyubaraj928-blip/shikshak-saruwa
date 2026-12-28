@@ -25,6 +25,13 @@ function compatibleGrade(gradeA?: string, gradeB?: string): boolean {
   return a === b;
 }
 
+function compatibleAppointmentType(typeA?: string, typeB?: string): boolean {
+  const a = (typeA ?? '').trim();
+  const b = (typeB ?? '').trim();
+  if (!a || !b) return false;
+  return a === b;
+}
+
 function getDirectionQuality(
   teacher: TransferListing,
   other: TransferListing
@@ -72,7 +79,7 @@ function evaluateLoopEdges(
       return {
         score: 100,
         tier: 'exact',
-        reason: 'अन्तर-पालिका: तह, श्रेणी र चाहेको पालिका पूर्ण मिलान',
+        reason: 'अन्तर-पालिका: तह, श्रेणी, नियुक्ति प्रकार र चाहेको पालिका पूर्ण मिलान',
       };
     }
     return {
@@ -116,6 +123,7 @@ function evaluateLoopEdges(
  * Mandatory for ALL (2/3/4-way):
  *   - level (तह) matches
  *   - grade (श्रेणी) matches (must be non-empty)
+ *   - appointmentType (नियुक्तिको किसिम) matches (must be non-empty)
  *   - subject (विषय) matches for मा.वि. / नि.मा.वि. (NOT required for प्रा.वि.)
  * Intra-district (अन्तर-पालिका, same district):
  *   - 100%: exact palika & ward compatible on both sides
@@ -327,6 +335,7 @@ export const EMPTY_FILTERS: DirectoryFilters = {
 function compatibleAcademic(a: TransferListing, b: TransferListing): boolean {
   if (a.level !== b.level) return false;
   if (!compatibleGrade(a.grade, b.grade)) return false;
+  if (!compatibleAppointmentType(a.appointmentType, b.appointmentType)) return false;
   if (!isPrimaryLevel(a.level) && a.subject !== b.subject) return false;
   return true;
 }
@@ -455,7 +464,7 @@ export function findPersonalThreeWayChains(
 
 /**
  * Finds closed 3-way cyclic mutual transfer loops strictly anchored on the applicant:
- * A (applicant) -> B -> C -> A, enforcing level + grade (+ subject for non-primary).
+ * A (applicant) -> B -> C -> A, enforcing level + grade + appointmentType (+ subject for non-primary).
  * Intra-district loops require palika match (100% / 80%).
  * Inter-district loops are scored 100% / 80% / 50%.
  */
@@ -515,7 +524,7 @@ export function findApplicantThreeWayLoops(
 
 /**
  * Finds closed 4-way cyclic mutual transfer loops strictly anchored on the applicant:
- * A (applicant) -> B -> C -> D -> A, enforcing level + grade (+ subject for non-primary).
+ * A (applicant) -> B -> C -> D -> A, enforcing level + grade + appointmentType (+ subject for non-primary).
  * Intra-district loops require palika match (100% / 80%).
  * Inter-district loops are scored 100% / 80% / 50%.
  */

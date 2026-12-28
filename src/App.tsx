@@ -1226,8 +1226,8 @@ export default function App() {
                   (Please submit your profile first to see your mutual matches.)
                 </p>
                 <p className="text-xs text-slate-500 pt-1">
-                  तपाईंको तह, विषय, हाल कार्यरत पालिका र जान चाहेको पालिका भरेपछि मात्र ५०%, ८०% र
-                  १००% मिल्ने शिक्षकहरूको विवरण यहाँ देखाइनेछ।
+                  तपाईंको तह, श्रेणी, नियुक्ति प्रकार, विषय, हाल कार्यरत पालिका र जान चाहेको पालिका
+                  भरेपछि मात्र ५०%, ८०% र १००% मिल्ने शिक्षकहरूको विवरण यहाँ देखाइनेछ।
                 </p>
               </div>
               <button
@@ -1268,7 +1268,7 @@ export default function App() {
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <h2 className="text-base sm:text-lg font-bold text-[#172554] max-w-2xl mx-auto leading-snug">
-                हालसम्म तपाईंको तह, विषय र जिल्ला/पालिकासँग मिल्ने (५०%, ८०% वा १००%) पारस्परिक म्याच भेटिएको छैन। म्याच हुने
+                हालसम्म तपाईंको तह, श्रेणी, नियुक्ति प्रकार, विषय र जिल्ला/पालिकासँग मिल्ने (५०%, ८०% वा १००%) पारस्परिक म्याच भेटिएको छैन। म्याच हुने
                 बित्तिकै यहाँ विवरण देखिनेछ।
               </h2>
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
