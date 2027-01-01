@@ -113,198 +113,180 @@ function Schedule17Sheet({ data }: { data: DocumentFormData }) {
   ]
     .filter(Boolean)
     .join(' ');
+  const currentSchoolText = [data.currentSchool, currentAddr].filter(Boolean).join(', ');
+  const targetSchoolText = [data.targetSchool, targetAddr].filter(Boolean).join(', ');
+  const hasCurrentVidyalaya = data.currentSchool.includes('विद्यालय');
+  const hasTargetVidyalaya = data.targetSchool.includes('विद्यालय');
 
   return (
-    <article className="print-sheet bg-white text-black border border-slate-300 rounded-lg p-7 sm:p-10 text-[13px] leading-[1.7] max-w-[210mm] mx-auto shadow-sm">
-      <div className="text-center space-y-0.5 mb-5">
-        <p className="text-base font-bold">अनुसूची–१७</p>
-        <p className="text-xs">(नियम ९९ को उपनियम (१) सँग सम्बन्धित)</p>
-        <p className="text-[15px] font-bold pt-1 underline underline-offset-4">
+    <article className="print-sheet bg-white text-black border border-slate-300 rounded-lg px-7 py-6 sm:px-12 sm:py-9 text-[13px] leading-[1.68] max-w-[210mm] mx-auto shadow-sm">
+      {/* Header */}
+      <div className="text-center space-y-0.5 mb-4">
+        <p className="text-[19px] font-bold tracking-wide">अनुसूची– १७</p>
+        <p className="text-[13px]">(नियम ९९ को उपनियम (१) सँग सम्बन्धित)</p>
+        <p className="text-[14.5px] font-bold underline underline-offset-4 pt-0.5">
           सरुवा हुन दिइने निवेदन
         </p>
       </div>
 
-      <div className="flex justify-between items-start gap-4 mb-4">
-        <div className="space-y-0.5">
-          <p className="font-semibold">श्री प्रमुखज्यू,</p>
-          <p>शिक्षा विकास तथा समन्वय इकाइ,</p>
+      {/* Addressee */}
+      <div className="space-y-0.5 mb-4">
+        <p>श्री प्रमुखज्यू,</p>
+        <p>
+          शिक्षा विकास तथा समन्वय इकाइ,{' '}
+          <BlankOrValue value={data.currentDistrict} placeholder="..........................." /> ।
+        </p>
+      </div>
+
+      {/* Subject */}
+      <p className="text-center font-bold my-3">विषय : सरुवा सम्बन्धमा ।</p>
+
+      {/* Opening line */}
+      <p className="mb-1.5">
+        मलाई निम्न विद्यालयमा सरुवा गरिदिनु हुन निम्न विवरण खुलाई निवेदन गरेको छु :
+      </p>
+
+      {/* Official bold field list */}
+      <div className="space-y-1 mb-4">
+        <p>
+          <strong>स्थायी ठेगाना :</strong>{' '}
+          <BlankOrValue value={data.permanentAddress} placeholder="" />
+        </p>
+        <p>
+          <strong>तह र श्रेणी :</strong>{' '}
+          <BlankOrValue value={levelGrade} placeholder="" />
+        </p>
+        <p>
+          <strong>हालको विद्यालयको नाम र ठेगाना :</strong>{' '}
+          <BlankOrValue value={currentSchoolText} placeholder="" />
+        </p>
+        <p>
+          <strong>सरुवा भई जान चाहेको विद्यालयको नाम र ठेगाना :</strong>{' '}
+          <BlankOrValue value={targetSchoolText} placeholder="" />
+        </p>
+        <p>
+          <strong>योग्यता र तालिम :</strong>{' '}
+          <BlankOrValue value={data.qualification} placeholder="" />
+        </p>
+        <p>
+          <strong>स्थायी नियुक्ति मिति :</strong>{' '}
+          <BlankOrValue value={data.appointmentDate} placeholder="" />
+        </p>
+        <p>
+          <strong>हालको जिल्लामा काम गरेको अवधि :</strong>{' '}
+          <BlankOrValue value={data.currentDuration} placeholder="" />
+        </p>
+        <p>
+          <strong>सरुवा माग गर्नुपर्ने कारण :</strong>{' '}
+          <BlankOrValue value={data.reason} placeholder="" />
+        </p>
+      </div>
+
+      {/* Applicant signature block */}
+      <div className="flex justify-end mb-5">
+        <div className="w-56 space-y-0.5 font-bold">
+          <p>निवेदकको–</p>
+          <p>सही :</p>
           <p>
-            <BlankOrValue value={data.currentDistrict} placeholder="........................" /> ।
+            नाम : <BlankOrValue value={data.teacherName} placeholder="" />
           </p>
-        </div>
-        <div className="text-right text-xs">
           <p>
-            मिति: <BlankOrValue value={data.applicationDate} placeholder="२०८३/..../...." />
+            विद्यालय : <BlankOrValue value={data.currentSchool} placeholder="" />
+          </p>
+          <p>
+            मिति : <BlankOrValue value={data.applicationDate} placeholder="" />
           </p>
         </div>
       </div>
 
-      <p className="text-center font-bold my-3">
-        विषय: <span className="underline underline-offset-4">सरुवा सम्बन्धमा ।</span>
-      </p>
-
-      <p className="mb-3 indent-8 text-justify">
-        महोदय,
-        <br />
-        मलाई निम्न विवरणअनुसार एक विद्यालयबाट अर्को विद्यालयमा पारस्परिक सरुवा गरिदिनु हुन
-        सम्बन्धित विद्यालयहरूको सहमतिसहित यो निवेदन पेश गरेको छु ।
-      </p>
-
-      <div className="font-bold mb-1.5">शिक्षकको विवरण:</div>
-      <table className="w-full border-collapse border border-slate-700 text-[12.5px] mb-5">
-        <tbody>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5 w-[44%]">१. शिक्षकको नाम, थर</td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue value={data.teacherName} />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">२. स्थायी ठेगाना</td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue value={data.permanentAddress} />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">३. तह, विषय र श्रेणी</td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue value={levelGrade} />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              ४. हालको विद्यालयको नाम र ठेगाना
-            </td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue
-                value={[data.currentSchool, currentAddr].filter(Boolean).join(', ')}
-              />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              ५. सरुवा भई जान चाहेको विद्यालयको नाम र ठेगाना
-            </td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue
-                value={[data.targetSchool || '................................', targetAddr]
-                  .filter(Boolean)
-                  .join(', ')}
-              />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">६. योग्यता र तालिम</td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue value={data.qualification} placeholder="........................" />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              ७. नियुक्ति प्रकार र स्थायी नियुक्ति मिति
-            </td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue
-                value={[data.appointmentType, data.appointmentDate].filter(Boolean).join(' · ')}
-              />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              ८. हालको जिल्लामा काम गरेको अवधि
-            </td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue value={data.currentDuration} placeholder="........ वर्ष ........ महिना" />
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-slate-700 px-2.5 py-1.5">९. सरुवा माग गर्नुपर्ने कारण</td>
-            <td className="border border-slate-700 px-2.5 py-1.5">
-              <BlankOrValue value={data.reason} />
-            </td>
-          </tr>
-          {data.partnerName && (
-            <tr>
-              <td className="border border-slate-700 px-2.5 py-1.5">
-                १०. पारस्परिक सरुवा साथी शिक्षकको नाम
-              </td>
-              <td className="border border-slate-700 px-2.5 py-1.5">
-                <strong className="font-semibold">{data.partnerName}</strong>
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-
-      <div className="flex justify-end mb-6">
-        <div className="w-60 space-y-0.5 text-[12.5px]">
-          <p className="font-bold">निवेदकको–</p>
-          <p>सही: ................................</p>
-          <p>
-            नाम: <BlankOrValue value={data.teacherName} placeholder="........................" />
-          </p>
-          <p>
-            पद: <BlankOrValue value={data.level || 'शिक्षक'} />
-          </p>
-          <p>
-            मिति: <BlankOrValue value={data.applicationDate} placeholder="................" />
-          </p>
+      {/* Section 1: Leaving school consent */}
+      <div className="mb-5">
+        <p className="text-center font-bold underline underline-offset-4 mb-1.5">
+          सरुवा भई जाने विद्यालयको सहमति :
+        </p>
+        <p className="text-justify leading-[1.75]">
+          यस विद्यालयका शिक्षक श्री
+          <BlankOrValue
+            value={data.teacherName ? ` ${data.teacherName} ` : ''}
+            placeholder="...................................................."
+          />
+          लाई व्यवस्थापन समितिको मिति :{' '}
+          <BlankOrValue
+            value={data.decisionDate}
+            placeholder="..........................."
+          />{' '}
+          को निर्णयानुसार यस विद्यालयबाट सरुवा भई जान सहमति प्रदान गरिएको छ ।
+        </p>
+        <div className="flex justify-between items-start mt-3 gap-6 pl-4">
+          <p>विद्यालयको छाप :</p>
+          <div className="w-60 space-y-0.5">
+            <p>व्यवस्थापन समितिको अध्यक्षको–</p>
+            <p>सही :</p>
+            <p>नाम :</p>
+            <p>विद्यालय :</p>
+            <p>मिति :</p>
+          </div>
         </div>
       </div>
 
-      <div className="space-y-4 border-t border-slate-500 pt-4 text-[12.5px]">
-        <div>
-          <p className="font-bold">१. सरुवा भई जाने (छोड्ने) विद्यालयको सहमति:</p>
-          <p className="mt-1 text-justify">
-            यस विद्यालयका शिक्षक श्री <BlankOrValue value={data.teacherName} /> लाई विद्यालय
-            व्यवस्थापन समितिको मिति{' '}
-            <BlankOrValue value={data.decisionDate} placeholder="...................." /> को निर्णय
-            (नि.नं. <BlankOrValue value={data.decisionNo} placeholder="......" />) अनुसार यस{' '}
-            <BlankOrValue value={data.currentSchool} /> बाट सरुवा भई जान सहमति प्रदान गरिएको छ ।
-          </p>
-          <div className="flex justify-between items-end mt-5 text-xs">
-            <p className="text-slate-600">विद्यालयको छाप</p>
-            <div className="w-60 space-y-0.5">
-              <p className="font-semibold">व्यवस्थापन समितिको अध्यक्षको–</p>
-              <p>सही: ......................... नाम: .........................</p>
-              <p>मिति: .........................</p>
-            </div>
+      {/* Section 2: Joining school consent */}
+      <div className="mb-6">
+        <p className="text-center font-bold underline underline-offset-4 mb-1.5">
+          सरुवा भई आउने विद्यालयको सहमति :
+        </p>
+        <p className="text-justify leading-[1.75]">
+          <BlankOrValue
+            value={data.currentSchool}
+            placeholder="............................................................................"
+          />
+          {hasCurrentVidyalaya ? 'का' : ' विद्यालयका'} शिक्षक श्री
+          <BlankOrValue
+            value={data.teacherName ? ` ${data.teacherName} ` : ''}
+            placeholder="......................................................"
+          />
+          लाई व्यवस्थापन समितिको मिति :{' '}
+          <span className="text-slate-500">................................................</span>को
+          निर्णयानुसार यस विद्यालयमा सरुवा भई आउन सहमति दिइएको छ ।
+        </p>
+        <div className="flex justify-between items-start mt-3 gap-6">
+          <p className="font-bold">कार्यालयको छाप :</p>
+          <div className="w-60 space-y-0.5">
+            <p className="font-bold">व्यवस्थापन समितिको अध्यक्षको–</p>
+            <p>सही :</p>
+            <p>नाम :</p>
+            <p>विद्यालय :</p>
+            <p>मिति :</p>
           </div>
         </div>
+      </div>
 
-        <div className="border-t border-dashed border-slate-400 pt-3">
-          <p className="font-bold">२. सरुवा भई आउने (जाने) विद्यालयको सहमति:</p>
-          <p className="mt-1 text-justify">
-            शिक्षक श्री <BlankOrValue value={data.teacherName} /> लाई विद्यालय व्यवस्थापन समितिको मिति
-            .................... को निर्णयअनुसार यस{' '}
-            <BlankOrValue value={data.targetSchool} /> मा सरुवा भई आउन सहमति दिइएको छ ।
-          </p>
-          <div className="flex justify-between items-end mt-5 text-xs">
-            <p className="text-slate-600">विद्यालयको छाप</p>
-            <div className="w-60 space-y-0.5">
-              <p className="font-semibold">व्यवस्थापन समितिको अध्यक्षको–</p>
-              <p>सही: ......................... नाम: .........................</p>
-              <p>मिति: .........................</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-dashed border-slate-400 pt-3">
-          <p className="font-bold">३. शिक्षा विकास तथा समन्वय इकाइको निर्णय:</p>
-          <p className="mt-1 text-justify">
-            निवेदक श्री <BlankOrValue value={data.teacherName} /> लाई{' '}
-            <BlankOrValue value={data.currentDistrict} placeholder="............" /> जिल्लाको{' '}
-            <BlankOrValue value={data.currentSchool} /> बाट{' '}
-            <BlankOrValue value={data.targetDistrict} placeholder="............" /> जिल्लाको{' '}
-            <BlankOrValue value={data.targetSchool} /> मा सरुवा गरिएको छ ।
-          </p>
-          <div className="flex justify-between items-end mt-5 text-xs">
-            <p className="text-slate-600">इकाइको छाप</p>
-            <div className="w-60 space-y-0.5">
-              <p className="font-semibold">इकाइ प्रमुखको–</p>
-              <p>सही: ......................... नाम: .........................</p>
-              <p>मिति: .........................</p>
-            </div>
+      {/* Section 3: Final EDCU transfer line */}
+      <div className="pt-2">
+        <p className="text-justify leading-[1.75]">
+          निवेदक श्री
+          <BlankOrValue
+            value={data.teacherName ? ` ${data.teacherName} ` : ''}
+            placeholder="..................................."
+          />
+          लाई
+          <BlankOrValue
+            value={data.targetDistrict ? ` ${data.targetDistrict} ` : ''}
+            placeholder="..........................."
+          />
+          जिल्लाको
+          <BlankOrValue
+            value={data.targetSchool ? ` ${data.targetSchool}` : ''}
+            placeholder=".................................."
+          />
+          {hasTargetVidyalaya ? 'मा' : ' विद्यालयमा'} सरुवा गरिएको छ ।
+        </p>
+        <div className="flex justify-between items-start mt-3 gap-6">
+          <p>शिक्षा विकास तथा समन्वय इकाइको छाप :</p>
+          <div className="w-60 space-y-0.5">
+            <p>इकाइ प्रमुखको–</p>
+            <p>सही :</p>
+            <p>नाम :</p>
+            <p>मिति :</p>
           </div>
         </div>
       </div>
@@ -777,6 +759,13 @@ export function DocumentsModal({
                     value={formData.currentDuration}
                     onChange={(e) => updateField('currentDuration', e.target.value)}
                     placeholder="हालको जिल्लामा कार्य अवधि (उदा: ५ वर्ष)"
+                    className={inputClass}
+                  />
+                  <input
+                    type="text"
+                    value={formData.reason}
+                    onChange={(e) => updateField('reason', e.target.value)}
+                    placeholder="सरुवा माग गर्नुपर्ने कारण"
                     className={inputClass}
                   />
                   <div className="grid grid-cols-2 gap-2">
